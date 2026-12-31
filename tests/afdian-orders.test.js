@@ -20,8 +20,8 @@ function makeOrder(overrides = {}) {
     user_id: BUYER_ID,
     plan_id: PLAN_ID,
     month: 1,
-    total_amount: '8.88',
-    show_amount: '8.88',
+    total_amount: '6.88',
+    show_amount: '6.88',
     status: 2,
     remark: '0001234567',
     redeem_id: '',
@@ -42,7 +42,7 @@ test('valid paid order binds the remark device code (leading zeros kept)', () =>
 })
 
 test('coupon-discounted order with matching original price is accepted', () => {
-  const order = makeOrder({ total_amount: '4.44', show_amount: '8.88' })
+  const order = makeOrder({ total_amount: '4.44', show_amount: '6.88' })
   assert.equal(validateAfdianOrder(order, cfg.products.reader, 'reader').ok, true)
 })
 
@@ -56,11 +56,12 @@ test('unpaid, wrong plan, wrong sku, wrong amount and bad remark are rejected', 
     [{ sku_detail: [] }, 'sku_quantity_unsupported'],
     [{ total_amount: '0.00' }, 'amount_not_paid'],
     [{ total_amount: '9.00', show_amount: '9.00' }, 'amount_mismatch'],
-    [{ show_amount: '8.87' }, 'amount_mismatch'],
+    [{ total_amount: '8.88', show_amount: '8.88' }, 'amount_mismatch'],
+    [{ show_amount: '6.87' }, 'amount_mismatch'],
     [{ remark: 'abc' }, 'invalid_remark'],
     [{ remark: '0123456789 备注' }, 'invalid_remark'],
     [{ remark: '' }, 'invalid_remark'],
-    [{ total_amount: '8.88.8' }, 'invalid_amount'],
+    [{ total_amount: '6.88.8' }, 'invalid_amount'],
     [{ custom_order_id: 'r-reader-9999999999-deadbeef' }, 'custom_order_id_mismatch'],
     [{ custom_order_id: 'r-notes-0001234567-deadbeef' }, 'custom_order_id_mismatch'],
     [{ out_trade_no: 'not-a-number' }, 'invalid_trade_no'],

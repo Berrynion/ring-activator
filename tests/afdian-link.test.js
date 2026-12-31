@@ -32,8 +32,8 @@ test('reader config maps to the hidden Afdian item plan and sku', () => {
   assert.equal(entry.planId, PLAN_ID)
   assert.equal(entry.skuId, SKU_ID)
   assert.equal(entry.productType, 1)
-  assert.equal(entry.price, '8.88')
-  assert.equal(entry.priceCents, 888)
+  assert.equal(entry.price, '6.88')
+  assert.equal(entry.priceCents, 688)
 })
 
 test('purchase URL carries plan, sku, remark and custom_order_id', () => {
