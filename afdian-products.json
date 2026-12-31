@@ -1,0 +1,14 @@
+{
+  "site": "https://afdian.com",
+  "userId": "69cc8ddc0c1911ed8f3452540025c377",
+  "products": {
+    "reader": {
+      "productType": 1,
+      "planId": "9aaffb3a98bc11f1966a5254001e7c00",
+      "skuId": "9ab8cb6698bc11f1b0615254001e7c00",
+      "price": "8.88",
+      "label": "ZeppOS Ring Reader 高级版",
+      "itemUrl": "https://afdian.com/item/9aaffb3a98bc11f1966a5254001e7c00"
+    }
+  }
+}

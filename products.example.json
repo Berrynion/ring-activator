@@ -1,0 +1,17 @@
+[
+  {
+    "code": "reader",
+    "name": "Ring Reader",
+    "watchSecret": "CHANGE_ME_READER_WATCH_SECRET"
+  },
+  {
+    "code": "notes",
+    "name": "Ring Notes",
+    "watchSecret": "CHANGE_ME_NOTES_WATCH_SECRET"
+  },
+  {
+    "code": "dictionary",
+    "name": "Ring Dictionary",
+    "watchSecret": "CHANGE_ME_DICTIONARY_WATCH_SECRET"
+  }
+]

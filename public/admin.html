@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="description" content="Ring Activator 管理后台">
+<title>Ring Activator 管理后台</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="admin-body">
+<div class="page-bg" aria-hidden="true"></div>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+<div class="modal-root hidden" id="modalRoot">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">确认操作</h3>
+    <p id="modalBody"></p>
+    <div class="toolbar modal-actions">
+      <button class="secondary" id="modalCancel" type="button">取消</button>
+      <button class="danger" id="modalOk" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap admin-wrap">
+  <header class="page-header admin-header">
+    <div class="header-left">
+      <div class="brand-icon">🛡️</div>
+      <div>
+        <h1>Ring Activator 管理后台</h1>
+        <p id="headerSub">激活数据看板 · 兑换码管理</p>
+      </div>
+    </div>
+    <div class="header-actions" id="headerActions" hidden>
+      <span class="live-meta" id="liveMeta">—</span>
+      <button class="secondary btn-small" id="autoRefreshBtn" type="button" aria-pressed="false">自动刷新</button>
+      <button class="secondary btn-small" id="refreshAllBtn" type="button">刷新全部</button>
+      <button class="secondary btn-small" id="logoutBtn" type="button">退出登录</button>
+    </div>
+  </header>
+
+  <div id="loginBox">
+    <div class="card login-card">
+      <div class="login-icon">🔐</div>
+      <h2>管理员登录</h2>
+      <p class="sub">输入管理员密钥后进入后台</p>
+      <label for="adminKey">管理员密钥</label>
+      <div class="password-wrap">
+        <input type="password" id="adminKey" autocomplete="current-password" placeholder="请输入管理员密钥">
+        <button class="secondary password-toggle" id="toggleKeyBtn" type="button" aria-label="显示或隐藏密钥">显示</button>
+      </div>
+      <button id="loginBtn" type="button">登 录</button>
+      <div class="msg" id="loginMsg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div id="appBox" class="hidden">
+    <nav class="admin-nav" aria-label="后台分区">
+      <button class="nav-btn active" type="button" data-target="sec-board">看板</button>
+      <button class="nav-btn" type="button" data-target="sec-gen">生成</button>
+      <button class="nav-btn" type="button" data-target="sec-tokens">兑换码</button>
+      <button class="nav-btn" type="button" data-target="sec-binds">绑定</button>
+      <button class="nav-btn" type="button" data-target="sec-logs">日志</button>
+      <button class="nav-btn" type="button" data-target="sec-revoked">撤销</button>
+      <button class="nav-btn nav-btn-danger" type="button" data-target="sec-danger">危险</button>
+    </nav>
+
+    <section id="sec-board" class="admin-view">
+      <div class="stats stats-6">
+        <div class="stat"><span>总激活量</span><b id="statTotal">0</b></div>
+        <div class="stat">
+          <span>今日激活</span><b id="statToday">0</b>
+          <em class="kpi-delta" id="statDelta">—</em>
+        </div>
+        <div class="stat"><span>昨日激活</span><b id="statYesterday">0</b></div>
+        <div class="stat"><span>未绑定码</span><b id="statUnbound">0</b></div>
+        <div class="stat"><span>已生成码</span><b id="statGenerated">0</b></div>
+        <div class="stat"><span>撤销名单</span><b id="statRevoked">0</b></div>
+      </div>
+
+      <div class="board-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>近 7 天激活</h2>
+            <span class="badge" id="weekBadge">0</span>
+          </div>
+          <div class="chart-bars" id="weekChart" aria-hidden="true"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>激活数</th></tr></thead>
+              <tbody id="dailyTbody"></tbody>
+            </table>
+            <div class="empty-state hidden" id="dailyEmpty"><div class="icon">📅</div>暂无近 7 天数据</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>各产品激活量</h2>
+          </div>
+          <div class="product-stats" id="productStats"></div>
+          <div class="empty-state hidden" id="productEmpty"><div class="icon">📦</div>暂无产品数据</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="sec-gen" class="card admin-view hidden">
+      <div class="card-head">
+        <h2>生成兑换码</h2>
+      </div>
+      <div class="toolbar">
+        <select id="product" aria-label="选择产品"></select>
+        <input type="number" id="count" value="100" min="1" max="10000" aria-label="生成数量">
+      </div>
+      <div class="chip-row" id="countChips">
+        <button class="chip" type="button" data-count="10">10</button>
+        <button class="chip" type="button" data-count="50">50</button>
+        <button class="chip active" type="button" data-count="100">100</button>
+        <button class="chip" type="button" data-count="500">500</button>
+        <button class="chip" type="button" data-count="1000">1000</button>
+      </div>
+      <div class="toolbar" style="margin-top:10px;">
+        <button id="genBtn" type="button">生成</button>
+        <button class="secondary" id="copyRawBtn" type="button">复制原始码</button>
+        <button class="secondary" id="copyDeliveryBtn" type="button">复制发货文案</button>
+      </div>
+      <div class="toolbar" style="margin-top:10px;">
+        <button class="secondary" id="dlRawBtn" type="button">下载原始码</button>
+        <button class="secondary" id="dlDeliveryBtn" type="button">下载发货文案</button>
+      </div>
+      <label for="tokens">原始码（一行一个，可再复制给爱发电）</label>
+      <textarea id="tokens"></textarea>
+      <label for="delivery">发货文案（自动带产品名）</label>
+      <textarea id="delivery"></textarea>
+      <div class="msg" id="genMsg" role="status"></div>
+    </section>
+
+    <section id="sec-tokens" class="admin-view hidden">
+      <details class="card collapsible-card" open>
+        <summary class="card-head">
+          <h2>历史兑换码 <span class="badge" id="tokenBadge">0</span></h2>
+          <span class="collapse-arrow" aria-hidden="true">▾</span>
+        </summary>
+        <div class="toolbar">
+          <select id="tokenProduct" aria-label="按产品筛选"></select>
+          <select id="tokenStatus" aria-label="按状态筛选">
+            <option value="all">全部状态</option>
+            <option value="unbound">未绑定</option>
+            <option value="bound">已绑定</option>
+          </select>
+          <input type="text" id="tokenQuery" placeholder="输入兑换码搜索" aria-label="搜索兑换码">
+          <button class="secondary" id="loadTokensBtn" type="button">查询</button>
+          <button class="secondary" id="exportTokensBtn" type="button">导出 CSV</button>
+        </div>
+        <div class="table-wrap">
+          <div class="loading-overlay" id="tokenLoading"><div class="loading-dot"></div></div>
+          <table>
+            <thead><tr><th>时间</th><th>产品</th><th>兑换码</th><th>状态</th><th></th></tr></thead>
+            <tbody id="tokenTbody"></tbody>
+          </table>
+          <div class="empty-state hidden" id="tokenEmpty"><div class="icon">🎫</div>暂无兑换码，可先生成一批</div>
+        </div>
+        <div class="pager" id="tokenPager"></div>
+        <div class="msg" id="tokenMsg"></div>
+      </details>
+    </section>
+
+    <section id="sec-binds" class="card admin-view hidden">
+      <div class="card-head">
+        <h2>绑定记录 <span class="badge" id="statBadge">0</span></h2>
+        <button class="secondary btn-small" id="refreshBtn" type="button">刷新</button>
+      </div>
+      <div class="toolbar">
+        <select id="bindProduct" aria-label="按产品筛选绑定">
+          <option value="">全部产品</option>
+        </select>
+        <input type="text" id="bindQuery" placeholder="搜索设备码 / 激活码" aria-label="搜索绑定记录">
+        <button class="secondary" id="exportBindsBtn" type="button">导出 CSV</button>
+      </div>
+      <div class="table-wrap" style="margin-top:10px;">
+        <div class="loading-overlay" id="bindLoading"><div class="loading-dot"></div></div>
+        <table>
+          <thead><tr><th>产品</th><th>设备码</th><th>激活码</th><th>时间</th><th></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div class="empty-state hidden" id="bindEmpty"><div class="icon">🔗</div>暂无绑定记录</div>
+      </div>
+      <div class="pager" id="bindPager"></div>
+      <div class="msg" id="listMsg"></div>
+    </section>
+
+    <section id="sec-logs" class="card admin-view hidden">
+      <div class="card-head">
+        <h2>后台日志 <span class="badge" id="logBadge">0</span></h2>
+      </div>
+      <div class="toolbar">
+        <select id="logEvent" aria-label="按事件筛选">
+          <option value="">全部事件</option>
+        </select>
+        <input type="text" id="logQuery" placeholder="搜索 IP / 事件 / 详情" aria-label="搜索日志">
+        <button class="secondary" id="loadLogsBtn" type="button">刷新日志</button>
+        <button class="secondary" id="exportLogsBtn" type="button">导出 CSV</button>
+        <button class="danger" id="clearLogsBtn" type="button">清空日志</button>
+      </div>
+      <div class="table-wrap" style="margin-top:10px;">
+        <div class="loading-overlay" id="logLoading"><div class="loading-dot"></div></div>
+        <table>
+          <thead><tr><th>时间</th><th>IP</th><th>事件</th><th>详情</th></tr></thead>
+          <tbody id="logTbody"></tbody>
+        </table>
+        <div class="empty-state hidden" id="logEmpty"><div class="icon">📝</div>最近 1 小时暂无日志</div>
+      </div>
+      <div class="pager" id="logPager"></div>
+      <div class="msg" id="logMsg"></div>
+    </section>
+
+    <section id="sec-revoked" class="card admin-view hidden">
+      <div class="card-head">
+        <h2>撤销名单 <span class="badge" id="revokedBadge">0</span></h2>
+        <button class="secondary btn-small" id="loadRevokedBtn" type="button">刷新</button>
+      </div>
+      <p class="danger-tip">这里只显示哈希前缀。已撤销兑换码无法再次激活。</p>
+      <div class="table-wrap">
+        <div class="loading-overlay" id="revokedLoading"><div class="loading-dot"></div></div>
+        <table>
+          <thead><tr><th>撤销时间</th><th>token_hash 前缀</th></tr></thead>
+          <tbody id="revokedTbody"></tbody>
+        </table>
+        <div class="empty-state hidden" id="revokedEmpty"><div class="icon">🚫</div>撤销名单为空</div>
+      </div>
+      <div class="pager" id="revokedPager"></div>
+      <div class="msg" id="revokedMsg"></div>
+    </section>
+
+    <section id="sec-danger" class="admin-view hidden">
+      <details class="card collapsible-card danger-card">
+        <summary class="card-head">
+          <h2>危险操作：清空全部兑换码</h2>
+          <span class="collapse-arrow" aria-hidden="true">▾</span>
+        </summary>
+        <p class="danger-tip">输入 <b>DELETE ALL</b> 并确认后，所有绑定记录与历史兑换码将被清空，且进入撤销名单，不可再激活。</p>
+        <input type="text" id="clearConfirm" placeholder="DELETE ALL" autocomplete="off">
+        <button class="danger" id="clearBtn" type="button">确认清空</button>
+        <div class="msg" id="clearMsg"></div>
+      </details>
+    </section>
+  </div>
+
+  <footer class="footer">问题反馈：<a href="mailto:berrynion@qq.com">berrynion@qq.com</a> · QQ <a href="https://wpa.qq.com/msgrd?v=3&uin=2647484361&site=qq&menu=yes" target="_blank" rel="noopener">2647484361</a> · 爱发电 <a href="https://ifdian.net/a/shynion?tab=home" target="_blank" rel="noopener">ifdian.net/a/shynion</a></footer>
+</div>
+<script src="/admin.js"></script>
+</body>
+</html>

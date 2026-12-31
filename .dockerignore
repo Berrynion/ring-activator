@@ -1,0 +1,13 @@
+node_modules
+data
+tests
+.github
+.env
+.env.*
+!.env.example
+products.json
+products.example.json
+*.log
+AFDIAN.md
+RAINYUN.md
+backup.sh

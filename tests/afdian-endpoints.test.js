@@ -1,0 +1,154 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import net from 'node:net'
+import path from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const rootDir = path.join(__dirname, '..')
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer()
+    srv.unref()
+    srv.on('error', reject)
+    srv.listen(0, '127.0.0.1', () => {
+      const port = srv.address().port
+      srv.close(() => resolve(port))
+    })
+  })
+}
+
+async function waitForHealth(base, timeoutMs = 15000) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(base + '/api/health')
+      if (res.ok) return
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 100))
+  }
+  throw new Error('server did not start in time')
+}
+
+test('Afdian purchase link, PNG and SVG endpoints work end to end', async () => {
+  const port = await freePort()
+  const base = 'http://127.0.0.1:' + port
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: rootDir,
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  let logs = ''
+  child.stdout.on('data', d => { logs += d })
+  child.stderr.on('data', d => { logs += d })
+  try {
+    await waitForHealth(base)
+
+    const linkRes = await fetch(base + '/api/afdian/purchase-link?product=reader&deviceCode=0012345678')
+    assert.equal(linkRes.status, 200)
+    const body = await linkRes.json()
+    assert.equal(body.ok, true)
+    assert.equal(body.product, 'reader')
+    assert.equal(body.deviceCode, '0012345678')
+    const orderUrl = new URL(body.orderUrl)
+    assert.equal(orderUrl.origin + orderUrl.pathname, 'https://afdian.com/order/create')
+    assert.equal(orderUrl.searchParams.get('remark'), '0012345678')
+    assert.equal(orderUrl.searchParams.get('custom_order_id'), body.customOrderId)
+    assert.equal(orderUrl.searchParams.get('plan_id'), '9aaffb3a98bc11f1966a5254001e7c00')
+    assert.deepEqual(JSON.parse(orderUrl.searchParams.get('sku')), [{ sku_id: '9ab8cb6698bc11f1b0615254001e7c00', count: 1 }])
+    assert.match(body.qrPngUrl, /^\/api\/afdian\/purchase-qr\.png\?product=reader&deviceCode=0012345678$/)
+    assert.match(body.qrSvgUrl, /^\/api\/afdian\/purchase-qr\.svg\?product=reader&deviceCode=0012345678$/)
+
+    const pngRes = await fetch(base + body.qrPngUrl + '&size=256')
+    assert.equal(pngRes.status, 200)
+    assert.match(pngRes.headers.get('content-type') || '', /image\/png/)
+    const png = Buffer.from(await pngRes.arrayBuffer())
+    assert.equal(png[0], 0x89)
+    assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG')
+    assert.equal(png.readUInt32BE(16), 256)
+
+    const svgRes = await fetch(base + body.qrSvgUrl)
+    assert.equal(svgRes.status, 200)
+    assert.match(svgRes.headers.get('content-type') || '', /image\/svg\+xml/)
+    const svg = await svgRes.text()
+    assert.match(svg, /<svg[\s>]/)
+
+    const claimPage = await fetch(base + '/claim')
+    assert.equal(claimPage.status, 200)
+    assert.match(claimPage.headers.get('content-type') || '', /text\/html/)
+    assert.match(await claimPage.text(), /\/claim\.js/)
+    const claimScript = await fetch(base + '/claim.js')
+    assert.equal(claimScript.status, 200)
+    assert.match(claimScript.headers.get('content-type') || '', /javascript/)
+
+    const badCode = await fetch(base + '/api/afdian/purchase-link?product=reader&deviceCode=12345')
+    assert.equal(badCode.status, 400)
+    assert.equal((await badCode.json()).ok, false)
+
+    const badProduct = await fetch(base + '/api/afdian/purchase-link?product=nope&deviceCode=0012345678')
+    assert.equal(badProduct.status, 400)
+
+    const notConfigured = await fetch(base + '/api/afdian/purchase-link?product=notes&deviceCode=0012345678')
+    assert.equal(notConfigured.status, 404)
+    assert.match((await notConfigured.json()).error, /not configured/i)
+  } catch (e) {
+    if (logs) console.error('server logs:\n' + logs)
+    throw e
+  } finally {
+    if (child.exitCode === null) {
+      child.kill()
+      await new Promise(resolve => {
+        const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch (e) {} resolve() }, 2000)
+        child.once('exit', () => { clearTimeout(timer); resolve() })
+      })
+    }
+  }
+})
+
+test('container-style env: HOST=0.0.0.0 and PRODUCTS_B64 inject products without products.json', async () => {
+  const port = await freePort()
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ring-products-env-'))
+  const products = [{ code: 'reader', name: 'Reader From Env', watchSecret: 'dummy-watch-secret' }]
+  const base = 'http://127.0.0.1:' + port
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: rootDir,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '0.0.0.0',
+      RING_DATA_DIR: tmp,
+      PRODUCTS_B64: Buffer.from(JSON.stringify(products), 'utf8').toString('base64')
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  let logs = ''
+  child.stdout.on('data', d => { logs += d })
+  child.stderr.on('data', d => { logs += d })
+  try {
+    await waitForHealth(base)
+    assert.match(logs, /http:\/\/0\.0\.0\.0:/)
+    const productsRes = await fetch(base + '/api/products')
+    assert.equal(productsRes.status, 200)
+    const productsBody = await productsRes.json()
+    assert.equal(productsBody.products[0].name, 'Reader From Env')
+    const linkRes = await fetch(base + '/api/afdian/purchase-link?product=reader&deviceCode=0012345678')
+    assert.equal(linkRes.status, 200)
+    assert.equal((await linkRes.json()).productName, 'Reader From Env')
+  } catch (e) {
+    console.error('server logs:\n' + logs)
+    throw e
+  } finally {
+    if (child.exitCode === null) {
+      child.kill()
+      await new Promise(resolve => {
+        const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch (e) {} resolve() }, 2000)
+        child.once('exit', () => { clearTimeout(timer); resolve() })
+      })
+    }
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
