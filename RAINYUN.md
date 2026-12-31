@@ -67,7 +67,7 @@ docker push <dockerhub用户名>/ring-activator:latest
 | `ED25519_PRIVATE_KEY_BASE64` | 原值或重新生成 |
 | `ED25519_PUBLIC_KEY_BASE64` | 同上，对应公钥 |
 | `PRODUCTS_B64` | `products.json` 的 base64（含 watchSecret），见下方生成命令 |
-| `PUBLIC_CLAIM_URL` | `https://ring.berrynion.online/claim` |
+| `PUBLIC_CLAIM_URL` | 可选；填了才会在私信里附带领取页链接。只靠爱发电私信发码时留空或不填。 |
 
 可选：`AFDIAN_USER_ID`（默认读取 `afdian-products.json` 里的 `userId`）、`AFDIAN_POLL_INTERVAL_MS`、`AFDIAN_DELIVERY_MAX_ATTEMPTS`。
 

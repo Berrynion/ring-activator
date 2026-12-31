@@ -189,7 +189,8 @@ const AFDIAN_API_TOKEN = String(process.env.AFDIAN_API_TOKEN || '').trim()
 const AFDIAN_POLL_INTERVAL_MS = Math.max(1000, parseInt(process.env.AFDIAN_POLL_INTERVAL_MS || '60000', 10) || 60000)
 const AFDIAN_POLL_MAX_PAGES = Math.min(10, Math.max(1, parseInt(process.env.AFDIAN_POLL_MAX_PAGES || '3', 10) || 3))
 const AFDIAN_DELIVERY_MAX_ATTEMPTS = Math.min(20, Math.max(1, parseInt(process.env.AFDIAN_DELIVERY_MAX_ATTEMPTS || '5', 10) || 5))
-const PUBLIC_CLAIM_URL = process.env.PUBLIC_CLAIM_URL || 'https://ring.berrynion.online/claim'
+// 默认不发领取页链接；未绑定自定义域名时私信里只发激活码、设备码和订单号。
+const PUBLIC_CLAIM_URL = process.env.PUBLIC_CLAIM_URL !== undefined ? String(process.env.PUBLIC_CLAIM_URL).trim() : ''
 const AFDIAN_PERMANENT_SEND_ERRORS = new Set([400001, 400003, 400004, 400005])
 const AFDIAN_SERVER_REQ = { socket: { remoteAddress: '127.0.0.1' }, headers: {} }
 

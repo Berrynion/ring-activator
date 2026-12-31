@@ -162,6 +162,7 @@ async function startRingServer(env) {
       STORE_SECRET: 'test-store-secret',
       PURCHASE_SECRET: 'test-purchase-secret',
       ADMIN_SESSION_SECRET: 'test-session-secret',
+      PUBLIC_CLAIM_URL: 'https://ring.berrynion.online/claim',
       ...env
     },
     stdio: ['ignore', 'pipe', 'pipe']

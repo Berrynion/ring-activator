@@ -53,7 +53,7 @@
 | `AFDIAN_API_BASE` | 可选，默认 `https://afdian.com/api/open`（仅测试/排障覆盖） |
 | `AFDIAN_POLL_INTERVAL_MS` | 可选，默认 60000（最小 1000） |
 | `AFDIAN_POLL_MAX_PAGES` | 可选，每轮最多翻页数，默认 3（最大 10） |
-| `PUBLIC_CLAIM_URL` | 可选，私信里的领取页地址，默认 `https://ring.berrynion.online/claim` |
+| `PUBLIC_CLAIM_URL` | 可选，私信里的领取页地址；不设置或留空则私信只发激活码/设备码/订单号，不带链接 |
 | `AFDIAN_DELIVERY_MAX_ATTEMPTS` | 可选，临时失败最大自动尝试次数，默认 5（1–20） |
 | `RING_DATA_DIR` | 可选，默认 `data/`；测试隔离用 |
 

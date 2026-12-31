@@ -97,4 +97,14 @@ test('delivery message contains activation code, device code, product and order 
   assert.match(text, /0001234567/)
   assert.match(text, new RegExp(ORDER_NO))
   assert.match(text, /https:\/\/ring\.berrynion\.online\/claim/)
+
+  const noLink = buildDeliveryMessage({
+    productName: 'Ring Reader',
+    activationCode: '123456789012',
+    deviceCode: '0001234567',
+    outTradeNo: ORDER_NO,
+    claimUrl: ''
+  })
+  assert.ok(noLink.includes('123456789012'))
+  assert.equal(noLink.includes('领取页'), false)
 })
