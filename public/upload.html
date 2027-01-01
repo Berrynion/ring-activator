@@ -169,6 +169,67 @@
     font-size: 14px;
     cursor: pointer;
   }
+  .history {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .history-head h2 { font-size: 15px; font-weight: 600; }
+  .history-note {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.5);
+    margin-bottom: 10px;
+    line-height: 1.6;
+  }
+  .history-clear {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .history-list { list-style: none; display: grid; gap: 8px; }
+  .history-item {
+    background: rgba(20, 10, 40, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .history-item a {
+    display: block;
+    color: var(--gold);
+    font-size: 13px;
+    line-height: 1.5;
+    word-break: break-all;
+    text-decoration: none;
+    margin-bottom: 4px;
+  }
+  .history-meta {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 8px;
+  }
+  .history-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mini-btn {
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .mini-btn:hover { border-color: var(--gold); color: var(--gold); }
   .hint { margin-top: 12px; font-size: 12px; line-height: 1.7; color: var(--muted); }
   .footer { margin-top: 18px; text-align: center; font-size: 12px; color: rgba(255, 255, 255, 0.55); line-height: 1.7; }
   .footer a { color: var(--gold); text-decoration: none; }
@@ -197,9 +258,17 @@
       <button class="copy" id="copyBtn" type="button">复制直链</button>
       <p class="hint">链接默认 1 小时后自动清理，请及时使用；文件仅支持 UTF-8 编码 TXT，最大 20 MiB。</p>
     </div>
+    <section class="history" id="historySection" hidden aria-labelledby="historyTitle">
+      <div class="history-head">
+        <h2 id="historyTitle">本机上传记录</h2>
+        <button class="history-clear" id="clearHistory" type="button">清空记录</button>
+      </div>
+      <p class="history-note">仅保存在当前浏览器，只显示未过期直链；清空记录不会删除服务器上的文件。</p>
+      <ul class="history-list" id="historyList"></ul>
+    </section>
     <p class="footer">
       <a href="/">返回激活码领取页</a><br>
-      <span>Ring Activator v1.4.3</span>
+      <span>Ring Activator v1.4.4</span>
     </p>
   </section>
 </main>

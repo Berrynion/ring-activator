@@ -85,9 +85,9 @@ test('Afdian purchase link, PNG and SVG endpoints work end to end', async () => 
     assert.equal(homePage.status, 200)
     const homeHtml = await homePage.text()
     assert.match(homeHtml, /\/claim\.js/)
-    assert.match(homeHtml, /Ring Activator v1\.4\.3/)
+    assert.match(homeHtml, /Ring Activator v1\.4\.4/)
     const healthBody = await (await fetch(base + '/api/health')).json()
-    assert.equal(healthBody.version, '1.4.3')
+    assert.equal(healthBody.version, '1.4.4')
     assert.equal((await fetch(base + '/redeem.html')).status, 404)
     const claimScript = await fetch(base + '/claim.js')
     assert.equal(claimScript.status, 200)
@@ -227,7 +227,9 @@ test('public TXT upload returns a working /file direct link and rejects invalid 
     await waitForHealth(base)
     const page = await fetch(base + '/upload')
     assert.equal(page.status, 200)
-    assert.match(await page.text(), /\/upload\.js/)
+    const uploadHtml = await page.text()
+    assert.match(uploadHtml, /\/upload\.js/)
+    assert.match(uploadHtml, /historySection/)
     const content = '你好，Ring 上传测试\r\nline 2\r\n'
     const up = await fetch(base + '/api/files/upload', {
       method: 'POST',

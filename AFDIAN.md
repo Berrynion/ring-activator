@@ -184,6 +184,7 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 ## 5.1 文件直链 `/file/<文件名>`
 
 - 用户上传页：`GET /upload`（首页底部有“上传 TXT 生成直链”入口）。用户选择 TXT 后由浏览器把原始字节 POST 到 `/api/files/upload`（`Content-Type: application/octet-stream`），服务端校验非空、UTF-8、大小 ≤ `UPLOAD_MAX_FILE_MB`（默认 20 MiB，上限 20 MiB），保存为随机文件名并返回 `{"ok":true,"url":"/file/<24位hex>.txt",...}`。
+- 上传页会在浏览器 `localStorage` 缓存最近 30 条上传记录，只展示未过期的直链（含剩余时间、复制、打开、移除/清空）；记录仅存在当前浏览器，不跨设备，清空记录不会删除服务器上的文件。
 - 上传限制：每 IP 每小时最多 `UPLOAD_MAX_PER_HOUR`（默认 5）次；`files/` 目录总占用超过 `UPLOAD_MAX_TOTAL_MB`（默认 1024 MiB）拒绝上传（HTTP 507）。
 - 文件放在持久卷目录 `/app/data/files/`（对应雨云持久卷 `data/files/`）。
 - 访问 `http://ring.berrynion.online/file/<文件名>`（HTTPS 配好后用 `https://`）直接返回文件，`Content-Disposition: inline`，支持手机/Zepp 直接下载。
