@@ -418,6 +418,9 @@ function readCookie(req, name) {
 function requestSessionToken(req) {
   return String(req.headers['x-admin-token'] || readCookie(req, 'rr_admin_session') || '')
 }
+function isSecureRequest(req) {
+  return !!(req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https')
+}
 function validAdminSession(req) {
   try {
     const token = requestSessionToken(req)
@@ -552,15 +555,18 @@ app.post('/api/admin/login', loginLimiter, async (req, res) => {
   clearLoginFailures(req)
   audit('admin_login_ok', req)
   const token = makeAdminSession(req)
-  // Secure：公网仅 HTTPS（Caddy）；不在 JSON 回传 session，只靠 HttpOnly Cookie
-  res.setHeader('Set-Cookie', `rr_admin_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`)
+  // HTTPS（含反代 x-forwarded-proto=https）时才加 Secure；纯 HTTP 下不加，否则浏览器不会保存 Cookie。
+  // 不在 JSON 回传 session，只靠 HttpOnly Cookie。
+  const secureFlag = isSecureRequest(req) ? '; Secure' : ''
+  res.setHeader('Set-Cookie', `rr_admin_session=${token}; HttpOnly${secureFlag}; SameSite=Strict; Path=/; Max-Age=43200`)
   res.json({ ok: true })
 })
 
 // 管理员退出：清除 HttpOnly Cookie
 app.post('/api/admin/logout', adminLimiter, (req, res) => {
   audit('admin_logout', req)
-  res.setHeader('Set-Cookie', 'rr_admin_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0')
+  const secureFlag = isSecureRequest(req) ? '; Secure' : ''
+  res.setHeader('Set-Cookie', `rr_admin_session=; HttpOnly${secureFlag}; SameSite=Strict; Path=/; Max-Age=0`)
   res.json({ ok: true })
 })
 
