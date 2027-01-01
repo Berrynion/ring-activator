@@ -9,7 +9,7 @@ import { getByTokenHash, insert, allBindings, deleteByTokenHash, countBindings, 
 import { publicModels, resolveModel } from './models.js'
 import { normalizeDeviceCode, parseAfdianConfig, makeCustomOrderId, buildAfdianOrderUrl } from './afdian-link.js'
 import { DEFAULT_AFDIAN_API_BASE, afdianQueryOrders, afdianSendMessage } from './afdian-api.js'
-import { matchAfdianProduct, validateAfdianOrder, buildDeliveryMessage } from './afdian-orders.js'
+import { matchAfdianProduct, validateAfdianOrder, validateAfdianOrderForManualBind, buildDeliveryMessage } from './afdian-orders.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.RING_DATA_DIR ? path.resolve(process.env.RING_DATA_DIR) : path.join(__dirname, 'data')
@@ -472,7 +472,7 @@ async function afdianFetchOrder(outTradeNo) {
 }
 
 // 用官方 API 回查得到的订单调用；同一订单只绑定一次。
-function settleAfdianOrder(order, source) {
+function settleAfdianOrder(order, source, options = {}) {
   const outTradeNo = String((order && order.out_trade_no) || '')
   const existing = getAfdianOrder(outTradeNo)
   if (existing) {
@@ -480,7 +480,12 @@ function settleAfdianOrder(order, source) {
   }
   const match = matchAfdianProduct(order, AFDIAN.products)
   if (!match) return { outcome: 'ignored', reason: 'plan_mismatch' }
-  const check = validateAfdianOrder(order, match.entry, match.code)
+  const manualDeviceCode = Object.prototype.hasOwnProperty.call(options, 'deviceCode')
+    ? normalizeDeviceCode(options.deviceCode)
+    : null
+  const check = manualDeviceCode
+    ? validateAfdianOrderForManualBind(order, match.entry, match.code)
+    : validateAfdianOrder(order, match.entry, match.code)
   if (!check.ok) {
     const row = recordAfdianRejected({
       out_trade_no: outTradeNo,
@@ -491,6 +496,17 @@ function settleAfdianOrder(order, source) {
     audit('afdian_order_rejected', AFDIAN_SERVER_REQ, match.code + ':' + check.reason)
     return { outcome: 'rejected', reason: check.reason, order: row }
   }
+  const bindDeviceCode = manualDeviceCode || check.deviceCode
+  if (!bindDeviceCode) {
+    const row = recordAfdianRejected({
+      out_trade_no: outTradeNo,
+      product: match.code,
+      reason: 'invalid_device_code',
+      source: source || 'unknown'
+    })
+    audit('afdian_order_rejected', AFDIAN_SERVER_REQ, match.code + ':invalid_device_code')
+    return { outcome: 'rejected', reason: 'invalid_device_code', order: row }
+  }
   const productInfo = PRODUCT_MAP[match.code]
   if (!productInfo || !productInfo.watchSecret) {
     audit('afdian_order_rejected', AFDIAN_SERVER_REQ, match.code + ':product_not_configured')
@@ -500,12 +516,12 @@ function settleAfdianOrder(order, source) {
   const token = prefix + purchaseCheck(prefix, productInfo.code)
   const tokenHash = sha256Hex(token + ':' + productInfo.code)
   const actPrefix = randomDigits(8)
-  const activationCode = actPrefix + watchCheck(actPrefix, check.deviceCode, productInfo.watchSecret)
+  const activationCode = actPrefix + watchCheck(actPrefix, bindDeviceCode, productInfo.watchSecret)
   const now = Date.now()
   const result = bindAfdianOrder({
     out_trade_no: outTradeNo,
     product: productInfo.code,
-    device_code: check.deviceCode,
+    device_code: bindDeviceCode,
     activation_code: activationCode,
     token_hash: tokenHash,
     buyer_user_id: check.buyerUserId,
@@ -743,10 +759,12 @@ async function resolveAfdianClaimOrder(outTradeNo, deviceCode) {
   if (!verified) return null
   const match = matchAfdianProduct(verified, AFDIAN.products)
   if (!match) return null
-  const check = validateAfdianOrder(verified, match.entry, match.code)
-  if (!check.ok || check.deviceCode !== deviceCode) return null
+  // 手动领取：只要订单本身是已付款的本产品订单，就允许首次绑定到买家输入的设备码；
+  // 不要求 remark 必须等于 deviceCode（兼容忘记填备注 / 无法填备注的订单）。
+  const check = validateAfdianOrderForManualBind(verified, match.entry, match.code)
+  if (!check.ok) return null
   if (existing && existing.status === 'rejected') removeRejectedAfdianOrder(outTradeNo)
-  const settled = settleAfdianOrder(verified, 'manual-claim')
+  const settled = settleAfdianOrder(verified, 'manual-claim', { deviceCode })
   const row = settled.order
   if (!row || row.status !== 'bound' || row.device_code !== deviceCode) return null
   if (row.delivery_status !== 'sent' && row.delivery_status !== 'failed') {

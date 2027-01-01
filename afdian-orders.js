@@ -27,7 +27,7 @@ export function matchAfdianProduct(order, products) {
   return null
 }
 
-export function validateAfdianOrder(order, entry, productCode) {
+function validatePaidOrder(order, entry, productCode) {
   if (!order || typeof order !== 'object') return { ok: false, reason: 'invalid_order' }
   if (!entry) return { ok: false, reason: 'missing_config' }
   const outTradeNo = String(order.out_trade_no || '')
@@ -49,18 +49,35 @@ export function validateAfdianOrder(order, entry, productCode) {
   if (totalCents > showCents) return { ok: false, reason: 'amount_mismatch' }
   if (entry.priceCents != null && showCents !== entry.priceCents) return { ok: false, reason: 'amount_mismatch' }
 
-  const deviceCode = normalizeDeviceCode(order.remark)
-  if (!deviceCode) return { ok: false, reason: 'invalid_remark' }
-
   const buyerUserId = String(order.user_id || '').trim()
   if (!/^[A-Za-z0-9_-]{4,128}$/.test(buyerUserId)) return { ok: false, reason: 'missing_buyer' }
 
+  return {
+    ok: true,
+    productCode,
+    outTradeNo,
+    buyerUserId,
+    remarkDeviceCode: normalizeDeviceCode(order.remark)
+  }
+}
+
+// 全自动流程：必须从订单 remark 里解析出 10 位设备码，并校验 custom_order_id 一致性。
+export function validateAfdianOrder(order, entry, productCode) {
+  const base = validatePaidOrder(order, entry, productCode)
+  if (!base.ok) return base
+  const deviceCode = base.remarkDeviceCode
+  if (!deviceCode) return { ok: false, reason: 'invalid_remark' }
   const custom = parseOurCustomOrderId(order.custom_order_id)
   if (custom && (custom.product !== productCode || custom.deviceCode !== deviceCode)) {
     return { ok: false, reason: 'custom_order_id_mismatch' }
   }
+  return { ok: true, productCode, deviceCode, outTradeNo: base.outTradeNo, buyerUserId: base.buyerUserId }
+}
 
-  return { ok: true, productCode, deviceCode, outTradeNo, buyerUserId }
+// 手动核验绑定：只核验这是本产品的已付款订单；设备码由买家在领取页输入，
+// 不要求订单留言里一定有设备码（忘记填 / 无法填备注时仍可绑定）。
+export function validateAfdianOrderForManualBind(order, entry, productCode) {
+  return validatePaidOrder(order, entry, productCode)
 }
 
 export function buildDeliveryMessage({ productName, activationCode, deviceCode, outTradeNo, claimUrl }) {

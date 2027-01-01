@@ -322,12 +322,15 @@ test('invalid, unpaid and unknown orders never bind or send messages', async () 
       AFDIAN_API_BASE: mock.baseUrl,
       AFDIAN_POLL_INTERVAL_MS: '600000'
     })
+    // 自动流程：Webhook 对这三类订单都应应答成功，但不会绑定/发私信
     for (const orderNo of [ORDER_NO, ORDER_NO_2, ORDER_NO_3]) {
       const res = await postWebhook(srv.base, makeOrder({ out_trade_no: orderNo, remark: '0001234567', status: 2 }))
       assert.equal(res.status, 200)
       assert.equal(res.body.ec, 200)
-      assert.equal((await claim(srv.base, orderNo, '0001234567')).status, 404)
     }
+    // 未付款、方案不符的订单即使手动领取也不能绑定
+    assert.equal((await claim(srv.base, ORDER_NO_2, '0001234567')).status, 404)
+    assert.equal((await claim(srv.base, ORDER_NO_3, '0001234567')).status, 404)
     const unknown = await postWebhook(srv.base, makeOrder({ out_trade_no: '202612250000000000000000099' }))
     assert.equal(unknown.status, 200)
     assert.equal(unknown.body.ec, 200)
@@ -503,7 +506,7 @@ test('permanent send failure is parked and can be resent manually after fixing t
   }
 })
 
-test('manual claim by Afdian order number re-verifies and binds when polling has not run', async () => {
+test('manual claim binds the entered device code when the order remark is missing/invalid', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ring-afdian-manual-'))
   const mock = await startMockAfdian()
   let srv = null
@@ -517,18 +520,15 @@ test('manual claim by Afdian order number re-verifies and binds when polling has
     })
     // 等首次启动轮询跑完，此时还没有新订单
     await new Promise(r => setTimeout(r, 600))
-    mock.addOrder(makeOrder({
-      out_trade_no: ORDER_NO_2,
-      remark: '5555555555',
-      custom_order_id: 'r-reader-5555555555-deadbeef'
-    }))
-
-    // 设备码不匹配：不能领取，也不能发私信
-    assert.equal((await claim(srv.base, ORDER_NO_2, '5555555556')).status, 404)
+    const noRemark = makeOrder({ out_trade_no: ORDER_NO_2, remark: '', custom_order_id: '' })
+    mock.addOrder(noRemark)
+    // 自动流程先收到 Webhook：没有备注会被拒绝，不会绑定也不会发私信
+    const webhookRes = await postWebhook(srv.base, noRemark)
+    assert.equal(webhookRes.status, 200)
     await new Promise(r => setTimeout(r, 150))
     assert.equal(mock.messages.length, 0)
 
-    // 正确的订单号 + 设备码：回查爱发电并现场绑定
+    // 忘记填备注：买家进领取页输入订单号 + 自己的设备码，核验付款后现场绑定
     const res = await claim(srv.base, ORDER_NO_2, '5555555555')
     assert.equal(res.status, 200)
     assert.equal(res.body.ok, true)
@@ -539,7 +539,9 @@ test('manual claim by Afdian order number re-verifies and binds when polling has
     assert.ok(mock.messages[0].content.includes(res.body.activationCode))
     assert.match(mock.messages[0].content, /Thank you for purchasing Ring Reader/)
 
-    // 重复领取同一订单：同一个激活码，不重复发私信
+    // 已经绑定后换设备码：拒绝
+    assert.equal((await claim(srv.base, ORDER_NO_2, '5555555556')).status, 404)
+    // 重复领取同一订单 + 同一设备码：同一个激活码，不重复发私信
     const again = await claim(srv.base, ORDER_NO_2, '5555555555')
     assert.equal(again.status, 200)
     assert.equal(again.body.activationCode, res.body.activationCode)

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseAfdianConfig } from '../afdian-link.js'
-import { matchAfdianProduct, validateAfdianOrder, parseOurCustomOrderId, buildDeliveryMessage } from '../afdian-orders.js'
+import { matchAfdianProduct, validateAfdianOrder, validateAfdianOrderForManualBind, parseOurCustomOrderId, buildDeliveryMessage } from '../afdian-orders.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.join(__dirname, '..')
@@ -83,6 +83,16 @@ test('an unrelated order is ignored and a foreign custom_order_id is tolerated',
   assert.equal(check.ok, true)
   assert.deepEqual(parseOurCustomOrderId('r-reader-0001234567-deadbeef'), { product: 'reader', deviceCode: '0001234567', nonce: 'deadbeef' })
   assert.equal(parseOurCustomOrderId('other-system-id'), null)
+})
+
+test('manual bind validation accepts a paid order without a valid remark, auto flow still rejects it', () => {
+  const emptyRemark = makeOrder({ remark: '', custom_order_id: '' })
+  const manual = validateAfdianOrderForManualBind(emptyRemark, cfg.products.reader, 'reader')
+  assert.equal(manual.ok, true)
+  assert.equal(manual.remarkDeviceCode, null)
+  assert.equal(validateAfdianOrder(emptyRemark, cfg.products.reader, 'reader').reason, 'invalid_remark')
+  assert.equal(validateAfdianOrderForManualBind(makeOrder({ status: 1 }), cfg.products.reader, 'reader').reason, 'not_paid')
+  assert.equal(validateAfdianOrderForManualBind(makeOrder({ plan_id: 'ffffffffffffffffffffffffffffffff' }), cfg.products.reader, 'reader').reason, 'plan_mismatch')
 })
 
 test('delivery message contains activation code, device code, product and order number', () => {
