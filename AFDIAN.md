@@ -181,6 +181,14 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 - 管理员删除/撤销绑定或清空全部时，对应爱发电账本标记为 `revoked`，旧激活码不再可领取，也不会被轮询重新绑定。
 - 激活码生成完全复用原 `randomDigits(8) + watchCheck(prefix, deviceCode, watchSecret)`，未改 HMAC 公式、未改手表协议。
 
+## 5.1 文件直链 `/file/<文件名>`
+
+- 文件放在持久卷目录 `/app/data/files/`（对应雨云持久卷 `data/files/`）。
+- 访问 `http://ring.berrynion.online/file/<文件名>`（HTTPS 配好后用 `https://`）直接返回文件，`Content-Disposition: inline`，支持手机/Zepp 直接下载。
+- 文件名只允许字母、数字、`.`、`_`、`-`，首字符必须是字母或数字，最长 120 字符；不接受目录分隔符，不做目录列表。
+- 在雨云应用「文件管理」里进入持久卷的 `files` 目录上传即可；不需要重新构建镜像。若卷未挂载，重新部署后文件会丢失。
+- 当前不使用中国移动云盘挂载；移动云盘个人云依赖非公开 Cookie 接口且直链有效期很短，不适合作为稳定存储。
+
 ## 6. 本地运行与测试
 
 ```bash

@@ -13,6 +13,8 @@ import { matchAfdianProduct, validateAfdianOrder, validateAfdianOrderForManualBi
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.RING_DATA_DIR ? path.resolve(process.env.RING_DATA_DIR) : path.join(__dirname, 'data')
+const FILES_DIR = path.join(DATA_DIR, 'files')
+try { fs.mkdirSync(FILES_DIR, { recursive: true }) } catch (e) {}
 const APP_VERSION = (() => {
   try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '') } catch (e) { return '' }
 })()
@@ -39,6 +41,30 @@ app.use(express.static(path.join(__dirname, 'public')))
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'claim.html')))
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')))
 app.get('/claim', (req, res) => res.redirect(302, '/'))
+
+// 文件直链：把文件放到持久卷的 files/ 目录，通过 /file/<文件名> 直接下载。
+app.get('/file', (req, res) => {
+  res.status(400).type('text/plain; charset=utf-8').send('Usage: /file/<filename>')
+})
+app.get('/file/:name', (req, res) => {
+  const name = String(req.params.name || '')
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(name)) {
+    return res.status(400).type('text/plain; charset=utf-8').send('Invalid file name')
+  }
+  const fullPath = path.join(FILES_DIR, name)
+  if (path.dirname(fullPath) !== FILES_DIR) {
+    return res.status(400).type('text/plain; charset=utf-8').send('Invalid file name')
+  }
+  let stat = null
+  try { stat = fs.statSync(fullPath) } catch (e) {}
+  if (!stat || !stat.isFile()) {
+    return res.status(404).type('text/plain; charset=utf-8').send('File not found')
+  }
+  res.setHeader('Content-Disposition', 'inline; filename="' + name + '"')
+  res.sendFile(fullPath, (err) => {
+    if (err && !res.headersSent) res.status(500).type('text/plain; charset=utf-8').send('File read failed')
+  })
+})
 
 const PURCHASE_SECRET = process.env.PURCHASE_SECRET || ''
 const ADMIN_KEY_HASH = process.env.ADMIN_KEY_HASH || ''   // 格式：salt:scrypt_hash，不保存明文
