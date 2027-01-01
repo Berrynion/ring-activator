@@ -65,14 +65,55 @@
   h1 { font-size: 26px; line-height: 1.3; margin-bottom: 10px; }
   .lead { color: var(--muted); font-size: 14px; line-height: 1.7; margin-bottom: 22px; }
   .drop {
+    display: block;
+    position: relative;
     border: 1px dashed rgba(255, 255, 255, 0.35);
     border-radius: 16px;
     background: rgba(20, 10, 40, 0.30);
-    padding: 18px 14px;
+    padding: 22px 14px;
     text-align: center;
     margin-bottom: 16px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
   }
-  .drop input[type="file"] { color: var(--muted); font-size: 14px; max-width: 100%; }
+  .drop:hover, .drop.dragover {
+    border-color: var(--gold);
+    background: rgba(255, 215, 0, 0.08);
+  }
+  .drop.has-file {
+    border-style: solid;
+    border-color: rgba(124, 252, 154, 0.55);
+    background: rgba(80, 220, 130, 0.08);
+  }
+  .file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .drop-icon {
+    display: block;
+    font-size: 24px;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+  .drop-title {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .drop.has-file .drop-title { color: #7CFC9A; }
+  .drop-sub {
+    display: block;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--muted);
+    word-break: break-all;
+  }
   .submit {
     width: 100%;
     height: 52px;
@@ -142,9 +183,12 @@
     <h1 id="uploadTitle">上传 TXT 获取直链</h1>
     <p class="lead">选择手机里的 TXT 文件上传，上传成功后会生成一条直链；把它复制到 Zepp 手机设置页即可下载并传到手表。</p>
     <form id="uploadForm" novalidate>
-      <div class="drop">
-        <input id="fileInput" type="file" accept=".txt,text/plain" required>
-      </div>
+      <label class="drop" id="dropZone" for="fileInput">
+        <input id="fileInput" class="file-input" type="file" accept=".txt,text/plain" required>
+        <span class="drop-icon">📄</span>
+        <span class="drop-title" id="dropTitle">点击选择 TXT 文件</span>
+        <span class="drop-sub" id="fileName">也可以把 TXT 拖到这里 · 最大 8 MiB</span>
+      </label>
       <button class="submit" id="uploadBtn" type="submit">上传并生成直链</button>
     </form>
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
@@ -155,7 +199,7 @@
     </div>
     <p class="footer">
       <a href="/">返回激活码领取页</a><br>
-      <span>Ring Activator v1.4.1</span>
+      <span>Ring Activator v1.4.2</span>
     </p>
   </section>
 </main>

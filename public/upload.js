@@ -1,6 +1,9 @@
 (function () {
   var form = document.getElementById('uploadForm')
   var fileInput = document.getElementById('fileInput')
+  var dropZone = document.getElementById('dropZone')
+  var dropTitle = document.getElementById('dropTitle')
+  var fileName = document.getElementById('fileName')
   var button = document.getElementById('uploadBtn')
   var message = document.getElementById('message')
   var result = document.getElementById('result')
@@ -19,6 +22,41 @@
     button.disabled = value
     button.textContent = value ? '正在上传…' : '上传并生成直链'
   }
+
+  function showSelectedFile() {
+    var file = fileInput.files && fileInput.files[0]
+    if (!file) {
+      dropZone.classList.remove('has-file')
+      dropTitle.textContent = '点击选择 TXT 文件'
+      fileName.textContent = '也可以把 TXT 拖到这里 · 最大 8 MiB'
+      return
+    }
+    dropZone.classList.add('has-file')
+    dropTitle.textContent = '已选择文件，点击可更换'
+    var kb = Math.max(1, Math.round(file.size / 1024))
+    fileName.textContent = file.name + ' · ' + kb + ' KB'
+  }
+
+  fileInput.addEventListener('change', showSelectedFile)
+  ;['dragenter', 'dragover'].forEach(function (evt) {
+    dropZone.addEventListener(evt, function (e) {
+      e.preventDefault()
+      dropZone.classList.add('dragover')
+    })
+  })
+  ;['dragleave', 'drop'].forEach(function (evt) {
+    dropZone.addEventListener(evt, function (e) {
+      e.preventDefault()
+      dropZone.classList.remove('dragover')
+    })
+  })
+  dropZone.addEventListener('drop', function (e) {
+    var files = e.dataTransfer && e.dataTransfer.files
+    if (files && files[0]) {
+      fileInput.files = files
+      showSelectedFile()
+    }
+  })
 
   form.addEventListener('submit', function (event) {
     event.preventDefault()
