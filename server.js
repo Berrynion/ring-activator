@@ -15,6 +15,32 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.RING_DATA_DIR ? path.resolve(process.env.RING_DATA_DIR) : path.join(__dirname, 'data')
 const FILES_DIR = path.join(DATA_DIR, 'files')
 try { fs.mkdirSync(FILES_DIR, { recursive: true }) } catch (e) {}
+const FILE_RETENTION_HOURS = process.env.FILE_RETENTION_HOURS === undefined
+  ? 24
+  : Math.max(0, Number(process.env.FILE_RETENTION_HOURS) || 0)
+const FILE_CLEANUP_INTERVAL_MS = Math.max(1000, parseInt(process.env.FILE_CLEANUP_INTERVAL_MS || '3600000', 10) || 3600000)
+function cleanupOldFiles() {
+  if (!(FILE_RETENTION_HOURS > 0)) return { removed: 0 }
+  const cutoff = Date.now() - FILE_RETENTION_HOURS * 60 * 60 * 1000
+  let removed = 0
+  try {
+    for (const name of fs.readdirSync(FILES_DIR)) {
+      const full = path.join(FILES_DIR, name)
+      try {
+        const st = fs.statSync(full)
+        if (st.isFile() && st.mtimeMs < cutoff) {
+          fs.unlinkSync(full)
+          removed += 1
+        }
+      } catch (e) {}
+    }
+  } catch (e) {}
+  if (removed > 0) console.log('[files] cleanup removed ' + removed + ' expired file(s)')
+  return { removed }
+}
+cleanupOldFiles()
+const fileCleanupTimer = setInterval(cleanupOldFiles, FILE_CLEANUP_INTERVAL_MS)
+fileCleanupTimer.unref?.()
 const APP_VERSION = (() => {
   try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '') } catch (e) { return '' }
 })()

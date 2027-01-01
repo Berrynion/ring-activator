@@ -85,9 +85,9 @@ test('Afdian purchase link, PNG and SVG endpoints work end to end', async () => 
     assert.equal(homePage.status, 200)
     const homeHtml = await homePage.text()
     assert.match(homeHtml, /\/claim\.js/)
-    assert.match(homeHtml, /Ring Activator v1\.2\.0/)
+    assert.match(homeHtml, /Ring Activator v1\.3\.0/)
     const healthBody = await (await fetch(base + '/api/health')).json()
-    assert.equal(healthBody.version, '1.2.0')
+    assert.equal(healthBody.version, '1.3.0')
     assert.equal((await fetch(base + '/redeem.html')).status, 404)
     const claimScript = await fetch(base + '/claim.js')
     assert.equal(claimScript.status, 200)
@@ -157,6 +157,45 @@ test('container-style env: HOST=0.0.0.0 and PRODUCTS_B64 inject products without
   } catch (e) {
     console.error('server logs:\n' + logs)
     throw e
+  } finally {
+    if (child.exitCode === null) {
+      child.kill()
+      await new Promise(resolve => {
+        const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch (e) {} resolve() }, 2000)
+        child.once('exit', () => { clearTimeout(timer); resolve() })
+      })
+    }
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('expired /file entries are cleaned on startup while fresh files remain', async () => {
+  const port = await freePort()
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ring-file-cleanup-'))
+  const filesDir = path.join(tmp, 'files')
+  fs.mkdirSync(filesDir, { recursive: true })
+  const oldFile = path.join(filesDir, 'old.txt')
+  fs.writeFileSync(oldFile, 'old file', 'utf8')
+  const past = new Date(Date.now() - 2 * 60 * 60 * 1000)
+  fs.utimesSync(oldFile, past, past)
+  fs.writeFileSync(path.join(filesDir, 'fresh.txt'), 'fresh file', 'utf8')
+  const base = 'http://127.0.0.1:' + port
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: rootDir,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      RING_DATA_DIR: tmp,
+      AFDIAN_API_TOKEN: '',
+      FILE_RETENTION_HOURS: '1',
+      FILE_CLEANUP_INTERVAL_MS: '1000'
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  try {
+    await waitForHealth(base)
+    assert.equal((await fetch(base + '/file/old.txt')).status, 404)
+    assert.equal(await (await fetch(base + '/file/fresh.txt')).text(), 'fresh file')
   } finally {
     if (child.exitCode === null) {
       child.kill()
