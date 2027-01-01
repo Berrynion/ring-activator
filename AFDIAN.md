@@ -41,7 +41,7 @@
 ```
 
 - 当前只配置 `reader`；`notes`、`dictionary` 返回 404，后续按同样格式添加。
-- `price` 用于核对 `show_amount`（折扣前原价）；`total_amount` 必须大于 0。
+- `price` 用于核对 `show_amount`（折扣前原价）；`total_amount` 可以是 0（全额兑换码/优惠订单），最多不超过 `show_amount`。
 - 保留已核实的隐藏商品 `plan_id` 和唯一 `sku_id`，本地验单目标为 6.88 元。切换线上配置前，先核对爱发电真实售价、线上 `AFDIAN_PRODUCTS_FILE` 所用文件，并处理尚未发货的 8.88 元订单。
 
 ### 2.2 环境变量（只放 runtime.env，不入库）
@@ -167,7 +167,7 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 2. `status === 2`（交易成功）。
 3. `product_type`、`plan_id` 与配置完全一致。
 4. `product_type === 1` 时：`sku_detail` 必须恰有 1 项，`sku_id` 一致且 `count === 1`。
-5. `total_amount > 0`、`total_amount <= show_amount`，且 `show_amount` 等于配置 `price`（6.88）；允许平台优惠券。
+5. `total_amount >= 0`、`total_amount <= show_amount`，且 `show_amount` 等于配置 `price`（6.88）；允许平台优惠券/兑换码（`total_amount` 可能为 0）。
 6. 自动流程：`remark` 去空格后必须严格为 10 位数字设备码。手动领取绑定流程：不要求 remark 是设备码，以买家在领取页输入并通过校验的设备码为准（`status`、`plan_id`、`sku_id`、金额、买家 `user_id` 仍必须全部通过）。
 7. 订单必须带有效的买家 `user_id`（4–128 位字母数字/下划线/连字符，实际为 32 位十六进制），用于发私信。
 8. 若 `custom_order_id` 形如 `r-<产品>-<设备码>-<hex>`，则产品与设备码必须和订单一致；为空或其它格式时按 `plan_id/sku_id` + `remark` 处理（兼容手动下单）。

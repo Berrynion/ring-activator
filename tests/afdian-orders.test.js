@@ -54,7 +54,6 @@ test('unpaid, wrong plan, wrong sku, wrong amount and bad remark are rejected', 
     [{ sku_detail: [{ sku_id: 'ffffffffffffffffffffffffffffffff', count: 1 }] }, 'sku_mismatch'],
     [{ sku_detail: [{ sku_id: SKU_ID, count: 2 }] }, 'sku_quantity_unsupported'],
     [{ sku_detail: [] }, 'sku_quantity_unsupported'],
-    [{ total_amount: '0.00' }, 'amount_not_paid'],
     [{ total_amount: '9.00', show_amount: '9.00' }, 'amount_mismatch'],
     [{ total_amount: '8.88', show_amount: '8.88' }, 'amount_mismatch'],
     [{ show_amount: '6.87' }, 'amount_mismatch'],
@@ -93,6 +92,13 @@ test('manual bind validation accepts a paid order without a valid remark, auto f
   assert.equal(validateAfdianOrder(emptyRemark, cfg.products.reader, 'reader').reason, 'invalid_remark')
   assert.equal(validateAfdianOrderForManualBind(makeOrder({ status: 1 }), cfg.products.reader, 'reader').reason, 'not_paid')
   assert.equal(validateAfdianOrderForManualBind(makeOrder({ plan_id: 'ffffffffffffffffffffffffffffffff' }), cfg.products.reader, 'reader').reason, 'plan_mismatch')
+})
+
+test('zero-yuan coupon/redeem-code order is accepted when status=2 and plan/sku/price match', () => {
+  const order = makeOrder({ total_amount: '0.00', show_amount: '6.88' })
+  assert.equal(validateAfdianOrder(order, cfg.products.reader, 'reader').ok, true)
+  const manual = validateAfdianOrderForManualBind(makeOrder({ total_amount: '0.00', show_amount: '6.88', remark: '', custom_order_id: '' }), cfg.products.reader, 'reader')
+  assert.equal(manual.ok, true)
 })
 
 test('delivery message contains activation code, device code, product and order number', () => {

@@ -520,7 +520,7 @@ test('manual claim binds the entered device code when the order remark is missin
     })
     // 等首次启动轮询跑完，此时还没有新订单
     await new Promise(r => setTimeout(r, 600))
-    const noRemark = makeOrder({ out_trade_no: ORDER_NO_2, remark: '', custom_order_id: '' })
+    const noRemark = makeOrder({ out_trade_no: ORDER_NO_2, remark: '', custom_order_id: '', total_amount: '0.00' })
     mock.addOrder(noRemark)
     // 自动流程先收到 Webhook：没有备注会被拒绝，不会绑定也不会发私信
     const webhookRes = await postWebhook(srv.base, noRemark)

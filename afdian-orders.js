@@ -45,7 +45,7 @@ function validatePaidOrder(order, entry, productCode) {
   const totalCents = parsePriceToCents(order.total_amount)
   const showCents = parsePriceToCents(order.show_amount)
   if (totalCents === null || showCents === null) return { ok: false, reason: 'invalid_amount' }
-  if (totalCents <= 0) return { ok: false, reason: 'amount_not_paid' }
+  if (showCents <= 0) return { ok: false, reason: 'amount_mismatch' }
   if (totalCents > showCents) return { ok: false, reason: 'amount_mismatch' }
   if (entry.priceCents != null && showCents !== entry.priceCents) return { ok: false, reason: 'amount_mismatch' }
 
