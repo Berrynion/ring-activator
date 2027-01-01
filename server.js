@@ -425,6 +425,61 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, service: 'ring-activator', products: PRODUCTS.length, version: APP_VERSION })
 })
 
+// 管理员内存监控：供压测时按秒采样真实容器内存曲线（Node + cgroup）。
+function readSafeFile(file) {
+  try { return fs.readFileSync(file, 'utf8').trim() } catch (e) { return '' }
+}
+app.get('/api/admin/metrics', (req, res) => {
+  if (!requireAdmin(req, res)) return
+  const m = process.memoryUsage()
+  const mb = b => (typeof b === 'number' && Number.isFinite(b)) ? +(b / 1048576).toFixed(1) : null
+  const v2Usage = readSafeFile('/sys/fs/cgroup/memory.current')
+  let cgroup = { type: 'unknown', usageBytes: null, limitBytes: null, peakBytes: null }
+  if (v2Usage) {
+    const lim = readSafeFile('/sys/fs/cgroup/memory.max')
+    const peak = readSafeFile('/sys/fs/cgroup/memory.peak')
+    cgroup = {
+      type: 'v2',
+      usageBytes: Number(v2Usage) || 0,
+      limitBytes: /^\d+$/.test(lim) ? Number(lim) : null,
+      peakBytes: /^\d+$/.test(peak) ? Number(peak) : null
+    }
+  } else {
+    const v1Usage = readSafeFile('/sys/fs/cgroup/memory/memory.usage_in_bytes')
+    if (v1Usage) {
+      const lim = readSafeFile('/sys/fs/cgroup/memory/memory.limit_in_bytes')
+      const peak = readSafeFile('/sys/fs/cgroup/memory/memory.max_usage_in_bytes')
+      cgroup = {
+        type: 'v1',
+        usageBytes: Number(v1Usage) || 0,
+        limitBytes: /^\d+$/.test(lim) ? Number(lim) : null,
+        peakBytes: /^\d+$/.test(peak) ? Number(peak) : null
+      }
+    }
+  }
+  res.json({
+    ok: true,
+    version: APP_VERSION,
+    timestamp: Date.now(),
+    uptimeSec: Math.round(process.uptime()),
+    node: {
+      rssBytes: m.rss,
+      heapTotalBytes: m.heapTotal,
+      heapUsedBytes: m.heapUsed,
+      externalBytes: m.external,
+      arrayBuffersBytes: m.arrayBuffers,
+      rssMB: mb(m.rss),
+      heapUsedMB: mb(m.heapUsed)
+    },
+    cgroup: {
+      ...cgroup,
+      usageMB: mb(cgroup.usageBytes),
+      limitMB: mb(cgroup.limitBytes),
+      peakMB: mb(cgroup.peakBytes)
+    }
+  })
+})
+
 // 管理员登录：密钥哈希校验 + 登录限流 + 失败锁定 + IP 白名单
 app.post('/api/admin/login', loginLimiter, async (req, res) => {
   if (loginLocked(req)) {

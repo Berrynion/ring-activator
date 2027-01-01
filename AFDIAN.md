@@ -161,6 +161,8 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 
 管理员认证：先 `POST /api/admin/login` 获取 HttpOnly Cookie，或使用现有 `x-admin-token` 方式。
 
+内存监控：`GET /api/admin/metrics`（管理员）返回 Node 的 `rssBytes/heapUsedBytes/externalBytes/arrayBuffersBytes`，并尝试读取容器 cgroup v2/v1 的 `memory.current/limit/peak`，用于压测时按秒采样真实容器内存曲线。
+
 ## 4. 订单校验规则
 
 1. `out_trade_no` 为 15–40 位纯数字。
