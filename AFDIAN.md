@@ -163,6 +163,8 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 
 内存监控：`GET /api/admin/metrics`（管理员）返回 Node 的 `rssBytes/heapUsedBytes/externalBytes/arrayBuffersBytes`，并尝试读取容器 cgroup v2/v1 的 `memory.current/limit/peak`，用于压测时按秒采样真实容器内存曲线。
 
+安全定时 GC：镜像用 `node --expose-gc server.js` 启动；每 `GC_INTERVAL_MS`（默认 300000 毫秒 = 5 分钟）检查一次，仅当没有正在处理的请求、没有在轮询爱发电、且距离上次请求结束已超过 `GC_IDLE_MS`（默认 30000 毫秒）时才调用 `global.gc()`，避免请求中途停顿。`GC_LOG=1` 可输出每次 GC 前后的内存日志。注意：Node/V8 本身会自动回收，强制 GC 只释放 V8 堆/已无引用的缓冲区；RSS/cgroup 不一定完全回落到基线，若需彻底释放可重启容器，高并发大文件上传仍建议限制并发或升内存。
+
 ## 4. 订单校验规则
 
 1. `out_trade_no` 为 15–40 位纯数字。

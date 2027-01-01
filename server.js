@@ -51,6 +51,25 @@ const APP_VERSION = (() => {
 const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '16kb' }))
+const GC_INTERVAL_MS = Math.max(1000, parseInt(process.env.GC_INTERVAL_MS || '300000', 10) || 300000)
+const GC_IDLE_MS = Math.max(0, parseInt(process.env.GC_IDLE_MS || '30000', 10) || 30000)
+let activeRequests = 0
+let lastRequestEnd = Date.now()
+let gcCount = 0
+let lastGcAt = 0
+app.use((req, res, next) => {
+  activeRequests += 1
+  let finished = false
+  const done = () => {
+    if (finished) return
+    finished = true
+    activeRequests = Math.max(0, activeRequests - 1)
+    lastRequestEnd = Date.now()
+  }
+  res.on('finish', done)
+  res.on('close', done)
+  next()
+})
 
 // 安全响应头。领取页使用外部脚本 /claim.js，CSP 不需要放行内联脚本。
 const CSP_HEADER = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
@@ -471,6 +490,13 @@ app.get('/api/admin/metrics', (req, res) => {
       rssMB: mb(m.rss),
       heapUsedMB: mb(m.heapUsed)
     },
+    gc: {
+      available: typeof global.gc === 'function',
+      intervalMs: GC_INTERVAL_MS,
+      idleMs: GC_IDLE_MS,
+      count: gcCount,
+      lastGcAt
+    },
     cgroup: {
       ...cgroup,
       usageMB: mb(cgroup.usageBytes),
@@ -835,6 +861,21 @@ app.post('/api/afdian/webhook', afdianWebhookLimiter, async (req, res) => {
 })
 
 let afdianPollRunning = false
+function maybeCollectMemory() {
+  if (activeRequests > 0 || afdianPollRunning) return
+  if (Date.now() - lastRequestEnd < GC_IDLE_MS) return
+  if (typeof global.gc !== 'function') return
+  try {
+    global.gc()
+    gcCount += 1
+    lastGcAt = Date.now()
+    if (process.env.GC_LOG === '1') {
+      console.log('[memory] gc run rssMB=' + Math.round(process.memoryUsage().rss / 1048576) + ' heapUsedMB=' + Math.round(process.memoryUsage().heapUsed / 1048576))
+    }
+  } catch (e) {}
+}
+const gcTimer = setInterval(maybeCollectMemory, GC_INTERVAL_MS)
+gcTimer.unref?.()
 async function pollAfdianOrders({ maxPages = AFDIAN_POLL_MAX_PAGES } = {}) {
   if (!afdianApiConfigured()) throw new Error('Afdian API is not configured')
   if (afdianPollRunning) return { skipped: true }

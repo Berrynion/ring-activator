@@ -18,4 +18,4 @@ ENV HOST=0.0.0.0 \
     RING_DATA_DIR=/app/data
 
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "--expose-gc", "server.js"]
