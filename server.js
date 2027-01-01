@@ -13,6 +13,9 @@ import { matchAfdianProduct, validateAfdianOrder, validateAfdianOrderForManualBi
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.RING_DATA_DIR ? path.resolve(process.env.RING_DATA_DIR) : path.join(__dirname, 'data')
+const APP_VERSION = (() => {
+  try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '') } catch (e) { return '' }
+})()
 const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '16kb' }))
@@ -311,7 +314,7 @@ function requireAdmin(req, res) {
 }
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'ring-activator', products: PRODUCTS.length })
+  res.json({ ok: true, service: 'ring-activator', products: PRODUCTS.length, version: APP_VERSION })
 })
 
 // 管理员登录：密钥哈希校验 + 登录限流 + 失败锁定 + IP 白名单
