@@ -41,6 +41,10 @@ function cleanupOldFiles() {
 cleanupOldFiles()
 const fileCleanupTimer = setInterval(cleanupOldFiles, FILE_CLEANUP_INTERVAL_MS)
 fileCleanupTimer.unref?.()
+const UPLOAD_MAX_FILE_MB = Math.min(20, Math.max(1, parseInt(process.env.UPLOAD_MAX_FILE_MB || '8', 10) || 8))
+const UPLOAD_MAX_TOTAL_MB = Math.max(16, parseInt(process.env.UPLOAD_MAX_TOTAL_MB || '1024', 10) || 1024)
+const UPLOAD_MAX_PER_HOUR = Math.max(1, parseInt(process.env.UPLOAD_MAX_PER_HOUR || '5', 10) || 5)
+const uploadRaw = express.raw({ type: ['application/octet-stream', 'text/plain'], limit: UPLOAD_MAX_FILE_MB + 'mb' })
 const APP_VERSION = (() => {
   try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '') } catch (e) { return '' }
 })()
@@ -67,6 +71,7 @@ app.use(express.static(path.join(__dirname, 'public')))
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'claim.html')))
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')))
 app.get('/claim', (req, res) => res.redirect(302, '/'))
+app.get('/upload', (req, res) => res.sendFile(path.join(__dirname, 'public', 'upload.html')))
 
 // 文件直链：把文件放到持久卷的 files/ 目录，通过 /file/<文件名> 直接下载。
 app.get('/file', (req, res) => {
@@ -91,6 +96,57 @@ app.get('/file/:name', (req, res) => {
     if (err && !res.headersSent) res.status(500).type('text/plain; charset=utf-8').send('File read failed')
   })
 })
+
+// 用户上传 TXT：POST 原始字节（Content-Type: application/octet-stream），返回 /file/<随机名>.txt。
+app.post('/api/files/upload',
+  (req, res, next) => {
+    if (!rateLimit('upload:' + ipOf(req), UPLOAD_MAX_PER_HOUR, 60 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Too many uploads, try again later' })
+    }
+    next()
+  },
+  uploadRaw,
+  (req, res) => {
+    const buf = req.body
+    if (!Buffer.isBuffer(buf) || buf.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Empty file' })
+    }
+    if (buf.length > UPLOAD_MAX_FILE_MB * 1024 * 1024) {
+      return res.status(413).json({ ok: false, error: 'File too large' })
+    }
+    let text = ''
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buf)
+      if (!text.trim()) throw new Error('blank')
+    } catch (e) {
+      return res.status(400).json({ ok: false, error: 'File must be non-empty UTF-8 text' })
+    }
+    let total = 0
+    try {
+      for (const name of fs.readdirSync(FILES_DIR)) {
+        try {
+          const st = fs.statSync(path.join(FILES_DIR, name))
+          if (st.isFile()) total += st.size
+        } catch (e) {}
+      }
+    } catch (e) {}
+    if (total + buf.length > UPLOAD_MAX_TOTAL_MB * 1024 * 1024) {
+      return res.status(507).json({ ok: false, error: 'Storage quota reached, try again later' })
+    }
+    let name = ''
+    for (let i = 0; i < 5; i++) {
+      const candidate = crypto.randomBytes(12).toString('hex') + '.txt'
+      if (!fs.existsSync(path.join(FILES_DIR, candidate))) { name = candidate; break }
+    }
+    if (!name) return res.status(500).json({ ok: false, error: 'Could not allocate filename' })
+    try {
+      fs.writeFileSync(path.join(FILES_DIR, name), buf)
+    } catch (e) {
+      return res.status(500).json({ ok: false, error: 'Failed to save file' })
+    }
+    audit('file_upload', req, name + ':' + buf.length)
+    res.json({ ok: true, url: '/file/' + name, fileName: name, bytes: buf.length, retentionHours: FILE_RETENTION_HOURS })
+  })
 
 const PURCHASE_SECRET = process.env.PURCHASE_SECRET || ''
 const ADMIN_KEY_HASH = process.env.ADMIN_KEY_HASH || ''   // 格式：salt:scrypt_hash，不保存明文
