@@ -41,7 +41,7 @@ function cleanupOldFiles() {
 cleanupOldFiles()
 const fileCleanupTimer = setInterval(cleanupOldFiles, FILE_CLEANUP_INTERVAL_MS)
 fileCleanupTimer.unref?.()
-const UPLOAD_MAX_FILE_MB = Math.min(20, Math.max(1, parseInt(process.env.UPLOAD_MAX_FILE_MB || '8', 10) || 8))
+const UPLOAD_MAX_FILE_MB = Math.min(20, Math.max(1, parseInt(process.env.UPLOAD_MAX_FILE_MB || '20', 10) || 20))
 const UPLOAD_MAX_TOTAL_MB = Math.max(16, parseInt(process.env.UPLOAD_MAX_TOTAL_MB || '1024', 10) || 1024)
 const UPLOAD_MAX_PER_HOUR = Math.max(1, parseInt(process.env.UPLOAD_MAX_PER_HOUR || '5', 10) || 5)
 const uploadRaw = express.raw({ type: ['application/octet-stream', 'text/plain'], limit: UPLOAD_MAX_FILE_MB + 'mb' })

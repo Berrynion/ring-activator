@@ -28,7 +28,7 @@
     if (!file) {
       dropZone.classList.remove('has-file')
       dropTitle.textContent = '点击选择 TXT 文件'
-      fileName.textContent = '也可以把 TXT 拖到这里 · 最大 8 MiB'
+      fileName.textContent = '也可以把 TXT 拖到这里 · 最大 20 MiB'
       return
     }
     dropZone.classList.add('has-file')
@@ -75,8 +75,8 @@
       showMessage('文件是空的，请选择有内容的 TXT 文件。')
       return
     }
-    if (file.size > 8 * 1024 * 1024) {
-      showMessage('文件超过 8 MiB，无法上传。')
+    if (file.size > 20 * 1024 * 1024) {
+      showMessage('文件超过 20 MiB，无法上传。')
       return
     }
     setBusy(true)
@@ -95,7 +95,7 @@
     }).then(function (res) {
       return res.json().catch(function () { return { ok: false } }).then(function (data) {
         if (!res.ok || !data.ok) {
-          if (res.status === 413) throw new Error('文件超过 8 MiB，无法上传。')
+          if (res.status === 413) throw new Error('文件超过 20 MiB，无法上传。')
           if (res.status === 429) throw new Error('上传次数太频繁，请稍再试。')
           throw new Error('上传失败，请稍后重试。')
         }
