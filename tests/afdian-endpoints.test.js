@@ -85,9 +85,9 @@ test('Afdian purchase link, PNG and SVG endpoints work end to end', async () => 
     assert.equal(homePage.status, 200)
     const homeHtml = await homePage.text()
     assert.match(homeHtml, /\/claim\.js/)
-    assert.match(homeHtml, /Ring Activator v1\.4\.0/)
+    assert.match(homeHtml, /Ring Activator v1\.4\.1/)
     const healthBody = await (await fetch(base + '/api/health')).json()
-    assert.equal(healthBody.version, '1.4.0')
+    assert.equal(healthBody.version, '1.4.1')
     assert.equal((await fetch(base + '/redeem.html')).status, 404)
     const claimScript = await fetch(base + '/claim.js')
     assert.equal(claimScript.status, 200)
@@ -219,7 +219,7 @@ test('public TXT upload returns a working /file direct link and rejects invalid 
       PORT: String(port),
       RING_DATA_DIR: tmp,
       AFDIAN_API_TOKEN: '',
-      FILE_RETENTION_HOURS: '24'
+      FILE_RETENTION_HOURS: '1'
     },
     stdio: ['ignore', 'pipe', 'pipe']
   })
@@ -238,7 +238,7 @@ test('public TXT upload returns a working /file direct link and rejects invalid 
     const body = await up.json()
     assert.equal(body.ok, true)
     assert.match(body.url, /^\/file\/[a-f0-9]{24}\.txt$/)
-    assert.equal(body.retentionHours, 24)
+    assert.equal(body.retentionHours, 1)
     const file = await fetch(base + body.url)
     assert.equal(file.status, 200)
     assert.match(file.headers.get('content-type') || '', /text\/plain/)

@@ -16,9 +16,9 @@ const DATA_DIR = process.env.RING_DATA_DIR ? path.resolve(process.env.RING_DATA_
 const FILES_DIR = path.join(DATA_DIR, 'files')
 try { fs.mkdirSync(FILES_DIR, { recursive: true }) } catch (e) {}
 const FILE_RETENTION_HOURS = process.env.FILE_RETENTION_HOURS === undefined
-  ? 24
+  ? 1
   : Math.max(0, Number(process.env.FILE_RETENTION_HOURS) || 0)
-const FILE_CLEANUP_INTERVAL_MS = Math.max(1000, parseInt(process.env.FILE_CLEANUP_INTERVAL_MS || '3600000', 10) || 3600000)
+const FILE_CLEANUP_INTERVAL_MS = Math.max(1000, parseInt(process.env.FILE_CLEANUP_INTERVAL_MS || '300000', 10) || 300000)
 function cleanupOldFiles() {
   if (!(FILE_RETENTION_HOURS > 0)) return { removed: 0 }
   const cutoff = Date.now() - FILE_RETENTION_HOURS * 60 * 60 * 1000
