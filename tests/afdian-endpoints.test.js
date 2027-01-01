@@ -85,9 +85,9 @@ test('Afdian purchase link, PNG and SVG endpoints work end to end', async () => 
     assert.equal(homePage.status, 200)
     const homeHtml = await homePage.text()
     assert.match(homeHtml, /\/claim\.js/)
-    assert.match(homeHtml, /Ring Activator v1\.4\.6/)
+    assert.match(homeHtml, /Ring Activator v1\.4\.7/)
     const healthBody = await (await fetch(base + '/api/health')).json()
-    assert.equal(healthBody.version, '1.4.6')
+    assert.equal(healthBody.version, '1.4.7')
     assert.equal((await fetch(base + '/redeem.html')).status, 404)
     const claimScript = await fetch(base + '/claim.js')
     assert.equal(claimScript.status, 200)
@@ -258,6 +258,58 @@ test('public TXT upload returns a working /file direct link and rejects invalid 
       body: Buffer.from([0xff, 0xfe, 0xfd])
     })
     assert.equal(invalidUtf8.status, 400)
+  } finally {
+    if (child.exitCode === null) {
+      child.kill()
+      await new Promise(resolve => {
+        const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch (e) {} resolve() }, 2000)
+        child.once('exit', () => { clearTimeout(timer); resolve() })
+      })
+    }
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('upload auto-deletes oldest files when storage quota would be exceeded', async () => {
+  const port = await freePort()
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ring-quota-test-'))
+  const base = 'http://127.0.0.1:' + port
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: rootDir,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      RING_DATA_DIR: tmp,
+      AFDIAN_API_TOKEN: '',
+      UPLOAD_MAX_TOTAL_MB: '1',
+      UPLOAD_MAX_PER_HOUR: '100'
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  try {
+    await waitForHealth(base)
+    const a = Buffer.alloc(600 * 1024, 'a')
+    const b = Buffer.alloc(600 * 1024, 'b')
+    const upA = await fetch(base + '/api/files/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'x-real-ip': '10.60.0.1' },
+      body: a
+    })
+    assert.equal(upA.status, 200)
+    const jsonA = await upA.json()
+    assert.equal(jsonA.quotaRemoved, 0)
+    const upB = await fetch(base + '/api/files/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'x-real-ip': '10.60.0.2' },
+      body: b
+    })
+    assert.equal(upB.status, 200)
+    const jsonB = await upB.json()
+    assert.equal(jsonB.quotaRemoved, 1)
+    assert.equal((await fetch(base + jsonA.url)).status, 404)
+    const fileB = await fetch(base + jsonB.url)
+    assert.equal(fileB.status, 200)
+    assert.equal((await fileB.text())[0], 'b')
   } finally {
     if (child.exitCode === null) {
       child.kill()

@@ -189,13 +189,13 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 
 - 用户上传页：`GET /upload`（首页底部有“上传 TXT 生成直链”入口）。用户选择 TXT 后由浏览器把原始字节 POST 到 `/api/files/upload`（`Content-Type: application/octet-stream`），服务端校验非空、UTF-8、大小 ≤ `UPLOAD_MAX_FILE_MB`（默认 20 MiB，上限 20 MiB），保存为随机文件名并返回 `{"ok":true,"url":"/file/<24位hex>.txt",...}`。
 - 上传页会在浏览器 `localStorage` 缓存最近 30 条上传记录，只展示未过期的直链（含剩余时间、复制、打开、移除/清空）；记录仅存在当前浏览器，不跨设备，清空记录不会删除服务器上的文件。
-- 上传限制：每 IP 每小时最多 `UPLOAD_MAX_PER_HOUR`（默认 5）次；`files/` 目录总占用超过 `UPLOAD_MAX_TOTAL_MB`（默认 1024 MiB）拒绝上传（HTTP 507）。
+- 上传限制：每 IP 每小时最多 `UPLOAD_MAX_PER_HOUR`（默认 5）次；`files/` 目录总容量上限 `UPLOAD_MAX_TOTAL_MB` 默认 **4096 MiB（4GB）**。当上传会超过上限时，自动按修改时间从旧到新删除已有文件直到放得下，并在响应里返回 `quotaRemoved`（删了几个旧文件）；只有删除后仍放不下才返回 HTTP 507。每 5 分钟的定时清理也会在过期清理后再次执行这个容量限制。也就是说空间满 4GB 时老文件可能早于 1 小时被清理。
 - 文件放在持久卷目录 `/app/data/files/`（对应雨云持久卷 `data/files/`）。
 - 访问 `http://ring.berrynion.online/file/<文件名>`（HTTPS 配好后用 `https://`）直接返回文件，`Content-Disposition: inline`，支持手机/Zepp 直接下载。
 - 文件名只允许字母、数字、`.`、`_`、`-`，首字符必须是字母或数字，最长 120 字符；不接受目录分隔符，不做目录列表。
 - 在雨云应用「文件管理」里进入持久卷的 `files` 目录上传即可；不需要重新构建镜像。若卷未挂载，重新部署后文件会丢失。
 - 当前不使用中国移动云盘挂载；移动云盘个人云依赖非公开 Cookie 接口且直链有效期很短，不适合作为稳定存储。
-- 定时清理：服务启动时及之后每隔 `FILE_CLEANUP_INTERVAL_MS`（默认 300000 毫秒 = 5 分钟）扫描一次 `files/`，删除修改时间超过 `FILE_RETENTION_HOURS`（默认 1 小时）的普通文件；`FILE_RETENTION_HOURS=0` 可关闭清理。清理只针对 `/app/data/files`，不会动 `store.enc`、订单账本等数据。
+- 定时清理：服务启动时及之后每隔 `FILE_CLEANUP_INTERVAL_MS`（默认 300000 毫秒 = 5 分钟）扫描一次 `files/`，先删除修改时间超过 `FILE_RETENTION_HOURS`（默认 1 小时）的普通文件，再把总量压到 `UPLOAD_MAX_TOTAL_MB` 以内（超了按最旧优先删除）；`FILE_RETENTION_HOURS=0` 只关闭按时间清理，4GB 容量兜底仍生效。清理只针对 `/app/data/files`，不会动 `store.enc`、订单账本等数据。
 
 ## 6. 本地运行与测试
 

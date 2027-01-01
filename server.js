@@ -19,32 +19,65 @@ const FILE_RETENTION_HOURS = process.env.FILE_RETENTION_HOURS === undefined
   ? 1
   : Math.max(0, Number(process.env.FILE_RETENTION_HOURS) || 0)
 const FILE_CLEANUP_INTERVAL_MS = Math.max(1000, parseInt(process.env.FILE_CLEANUP_INTERVAL_MS || '300000', 10) || 300000)
-function cleanupOldFiles() {
-  if (!(FILE_RETENTION_HOURS > 0)) return { removed: 0 }
-  const cutoff = Date.now() - FILE_RETENTION_HOURS * 60 * 60 * 1000
-  let removed = 0
+const UPLOAD_MAX_FILE_MB = Math.min(20, Math.max(1, parseInt(process.env.UPLOAD_MAX_FILE_MB || '20', 10) || 20))
+const UPLOAD_MAX_TOTAL_MB = Math.max(1, parseInt(process.env.UPLOAD_MAX_TOTAL_MB || '4096', 10) || 4096)
+const UPLOAD_MAX_PER_HOUR = Math.max(1, parseInt(process.env.UPLOAD_MAX_PER_HOUR || '5', 10) || 5)
+const uploadRaw = express.raw({ type: ['application/octet-stream', 'text/plain'], limit: UPLOAD_MAX_FILE_MB + 'mb' })
+function listStoredFilesByAge() {
+  const files = []
   try {
     for (const name of fs.readdirSync(FILES_DIR)) {
-      const full = path.join(FILES_DIR, name)
       try {
-        const st = fs.statSync(full)
-        if (st.isFile() && st.mtimeMs < cutoff) {
-          fs.unlinkSync(full)
-          removed += 1
-        }
+        const st = fs.statSync(path.join(FILES_DIR, name))
+        if (st.isFile()) files.push({ name, size: st.size, mtimeMs: st.mtimeMs })
       } catch (e) {}
     }
   } catch (e) {}
-  if (removed > 0) console.log('[files] cleanup removed ' + removed + ' expired file(s)')
-  return { removed }
+  files.sort((a, b) => a.mtimeMs - b.mtimeMs)
+  return files
+}
+function enforceStorageQuota(keepBytes = 0) {
+  const limit = UPLOAD_MAX_TOTAL_MB * 1024 * 1024
+  const files = listStoredFilesByAge()
+  let total = files.reduce((sum, f) => sum + f.size, 0)
+  let removed = 0
+  while (total + keepBytes > limit && files.length > 0) {
+    const f = files.shift()
+    try {
+      fs.unlinkSync(path.join(FILES_DIR, f.name))
+      total -= f.size
+      removed += 1
+    } catch (e) {}
+  }
+  return { removed, total, fits: total + keepBytes <= limit }
+}
+function cleanupOldFiles() {
+  let expiredRemoved = 0
+  if (FILE_RETENTION_HOURS > 0) {
+    const cutoff = Date.now() - FILE_RETENTION_HOURS * 60 * 60 * 1000
+    try {
+      for (const name of fs.readdirSync(FILES_DIR)) {
+        const full = path.join(FILES_DIR, name)
+        try {
+          const st = fs.statSync(full)
+          if (st.isFile() && st.mtimeMs < cutoff) {
+            fs.unlinkSync(full)
+            expiredRemoved += 1
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  const quota = enforceStorageQuota(0)
+  const removed = expiredRemoved + quota.removed
+  if (removed > 0) {
+    console.log('[files] cleanup removed ' + expiredRemoved + ' expired + ' + quota.removed + ' quota file(s)')
+  }
+  return { removed, expiredRemoved, quotaRemoved: quota.removed }
 }
 cleanupOldFiles()
 const fileCleanupTimer = setInterval(cleanupOldFiles, FILE_CLEANUP_INTERVAL_MS)
 fileCleanupTimer.unref?.()
-const UPLOAD_MAX_FILE_MB = Math.min(20, Math.max(1, parseInt(process.env.UPLOAD_MAX_FILE_MB || '20', 10) || 20))
-const UPLOAD_MAX_TOTAL_MB = Math.max(16, parseInt(process.env.UPLOAD_MAX_TOTAL_MB || '1024', 10) || 1024)
-const UPLOAD_MAX_PER_HOUR = Math.max(1, parseInt(process.env.UPLOAD_MAX_PER_HOUR || '5', 10) || 5)
-const uploadRaw = express.raw({ type: ['application/octet-stream', 'text/plain'], limit: UPLOAD_MAX_FILE_MB + 'mb' })
 const APP_VERSION = (() => {
   try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '') } catch (e) { return '' }
 })()
@@ -140,16 +173,8 @@ app.post('/api/files/upload',
     } catch (e) {
       return res.status(400).json({ ok: false, error: 'File must be non-empty UTF-8 text' })
     }
-    let total = 0
-    try {
-      for (const name of fs.readdirSync(FILES_DIR)) {
-        try {
-          const st = fs.statSync(path.join(FILES_DIR, name))
-          if (st.isFile()) total += st.size
-        } catch (e) {}
-      }
-    } catch (e) {}
-    if (total + buf.length > UPLOAD_MAX_TOTAL_MB * 1024 * 1024) {
+    const quota = enforceStorageQuota(buf.length)
+    if (!quota.fits) {
       return res.status(507).json({ ok: false, error: 'Storage quota reached, try again later' })
     }
     let name = ''
@@ -164,7 +189,7 @@ app.post('/api/files/upload',
       return res.status(500).json({ ok: false, error: 'Failed to save file' })
     }
     audit('file_upload', req, name + ':' + buf.length)
-    res.json({ ok: true, url: '/file/' + name, fileName: name, bytes: buf.length, retentionHours: FILE_RETENTION_HOURS })
+    res.json({ ok: true, url: '/file/' + name, fileName: name, bytes: buf.length, retentionHours: FILE_RETENTION_HOURS, quotaRemoved: quota.removed })
   })
 
 const PURCHASE_SECRET = process.env.PURCHASE_SECRET || ''
