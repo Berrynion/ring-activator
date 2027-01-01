@@ -5,7 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import QRCode from 'qrcode'
-import { getByTokenHash, insert, allBindings, deleteByTokenHash, countBindings, clearAllBindings, addGeneratedTokens, allGeneratedTokens, isTokenRevoked, revokeGeneratedToken, allRevokedTokens, rebindByTokenHash, stampDeviceModel, getAfdianOrder, allAfdianOrders, bindAfdianOrder, recordAfdianRejected, updateAfdianDelivery } from './db.js'
+import { getByTokenHash, insert, allBindings, deleteByTokenHash, countBindings, clearAllBindings, addGeneratedTokens, allGeneratedTokens, isTokenRevoked, revokeGeneratedToken, allRevokedTokens, rebindByTokenHash, stampDeviceModel, getAfdianOrder, allAfdianOrders, bindAfdianOrder, recordAfdianRejected, updateAfdianDelivery, removeRejectedAfdianOrder } from './db.js'
 import { publicModels, resolveModel } from './models.js'
 import { normalizeDeviceCode, parseAfdianConfig, makeCustomOrderId, buildAfdianOrderUrl } from './afdian-link.js'
 import { DEFAULT_AFDIAN_API_BASE, afdianQueryOrders, afdianSendMessage } from './afdian-api.js'
@@ -733,8 +733,41 @@ function startAfdianPolling() {
   afdianPollTimer.unref?.()
 }
 
-// 领取激活码：必须同时提供爱发电订单号与该订单留言里的 10 位设备码。
-app.get('/api/afdian/claim', (req, res) => {
+// 手动领取/校验：凭爱发电订单号 + 设备码。
+// 已绑定则直接返回；未绑定或之前被拒绝则回查爱发电验单，通过后现场绑定并触发私信。
+async function resolveAfdianClaimOrder(outTradeNo, deviceCode) {
+  const existing = getAfdianOrder(outTradeNo)
+  if (existing && existing.status === 'bound') {
+    if (existing.device_code !== deviceCode) return null
+    if (existing.delivery_status !== 'sent' && existing.delivery_status !== 'failed') {
+      maybeDeliverInBackground(outTradeNo)
+    }
+    return existing
+  }
+  if (existing && existing.status !== 'rejected') return null
+  if (!afdianApiConfigured()) return null
+  let verified
+  try {
+    verified = await afdianFetchOrder(outTradeNo)
+  } catch (e) {
+    return null
+  }
+  if (!verified) return null
+  const match = matchAfdianProduct(verified, AFDIAN.products)
+  if (!match) return null
+  const check = validateAfdianOrder(verified, match.entry, match.code)
+  if (!check.ok || check.deviceCode !== deviceCode) return null
+  if (existing && existing.status === 'rejected') removeRejectedAfdianOrder(outTradeNo)
+  const settled = settleAfdianOrder(verified, 'manual-claim')
+  const row = settled.order
+  if (!row || row.status !== 'bound' || row.device_code !== deviceCode) return null
+  if (row.delivery_status !== 'sent' && row.delivery_status !== 'failed') {
+    maybeDeliverInBackground(outTradeNo)
+  }
+  return row
+}
+
+app.get('/api/afdian/claim', async (req, res) => {
   if (!rateLimit('claimip:' + ipOf(req), 60, 60 * 1000)) {
     return res.status(429).json({ ok: false, error: 'Too many attempts, try again later' })
   }
@@ -746,7 +779,13 @@ app.get('/api/afdian/claim', (req, res) => {
   if (!rateLimit('claimdev:' + deviceCode, 20, 60 * 1000)) {
     return res.status(429).json({ ok: false, error: 'Too many attempts, try again later' })
   }
-  const row = getAfdianOrder(outTradeNo)
+  let row = null
+  try {
+    row = await resolveAfdianClaimOrder(outTradeNo, deviceCode)
+  } catch (e) {
+    console.error('[afdian] claim verify failed: ' + (e && e.message ? e.message : e))
+    return res.status(502).json({ ok: false, error: 'Afdian order verification failed, try again later' })
+  }
   if (!row || row.status !== 'bound' || row.device_code !== deviceCode) {
     return res.status(404).json({ ok: false, error: 'Order not found or not bound to this device' })
   }

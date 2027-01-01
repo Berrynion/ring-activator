@@ -72,5 +72,12 @@ export function buildDeliveryMessage({ productName, activationCode, deviceCode, 
   ]
   if (claimUrl) lines.push(`也可在领取页查看：${claimUrl}`)
   lines.push(`爱发电订单号：${outTradeNo}`)
+  lines.push('')
+  lines.push(`Thank you for purchasing ${productName}!`)
+  lines.push(`Your 12-digit activation code: ${activationCode}`)
+  lines.push(`Device code: ${deviceCode}`)
+  lines.push('Open the watch unlock page and enter this 12-digit code to activate offline.')
+  if (claimUrl) lines.push(`You can also view it at: ${claimUrl}`)
+  lines.push(`Afdian order number: ${outTradeNo}`)
   return lines.join('\n')
 }

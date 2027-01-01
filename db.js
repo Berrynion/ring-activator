@@ -252,6 +252,15 @@ export function recordAfdianRejected(record) {
   return row
 }
 
+export function removeRejectedAfdianOrder(outTradeNo) {
+  const data = load()
+  const index = data.afdian_orders.findIndex(o => o.out_trade_no === outTradeNo && o.status === 'rejected')
+  if (index < 0) return false
+  data.afdian_orders.splice(index, 1)
+  save()
+  return true
+}
+
 export function updateAfdianDelivery(outTradeNo, patch) {
   const data = load()
   const row = data.afdian_orders.find(o => o.out_trade_no === outTradeNo)

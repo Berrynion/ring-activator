@@ -118,7 +118,7 @@ params: {"recipient":"<订单买家 user_id>","content":"<激活码与说明>"}
 
 - 与查单相同的签名算法（`user_id / params / ts / sign`）。
 - recipient 使用 `query-order` 返回订单里的 `user_id`（买家），不是创作者自己的 user_id。
-- 私信内容：产品名、12 位激活码、10 位设备码、订单号、领取页地址。
+- 私信内容（中英双语）：产品名、12 位激活码、10 位设备码、订单号；若设置了 `PUBLIC_CLAIM_URL` 才附带领取页地址。
 - 据社区 SDK 文档，平台限频约 10 次/秒、1000 次/小时；本项目逐单串行发送，量级远低于上限。
 - 错误处理：
   - 网络异常 / HTTP 错误 / `400006` 限频等临时失败 → `delivery_status: pending`，轮询时自动重试，最多 `AFDIAN_DELIVERY_MAX_ATTEMPTS` 次。
@@ -144,7 +144,8 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 }
 ```
 
-- 必须订单号与设备码同时匹配已绑定记录，否则统一 404。
+- 订单号与设备码必须匹配。已绑定直接返回；未绑定或之前被拒绝时，会先回查爱发电 `query-order` 并完整验单，通过后现场绑定、触发私信并返回激活码，作为自动发码失败时的手动兜底。
+- 手动领取失败（未付款、设备码不匹配、方案不符等）统一 404；每 IP 60 次/分钟、每设备码 20 次/分钟。
 - 限流：每 IP 60 次/分钟；每设备码 20 次/分钟。
 - 领取页：`GET /claim`（[public/claim.html](public/claim.html) + 外部脚本 [public/claim.js](public/claim.js)，符合现有 CSP）。
 - 即使私信发送失败，只要已绑定，买家仍可在领取页拿到激活码。

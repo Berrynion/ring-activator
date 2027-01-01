@@ -273,6 +273,9 @@ test('webhook re-queries signed Afdian API, binds once, sends private message an
     assert.match(msg.content, /0001234567/)
     assert.ok(msg.content.includes(ORDER_NO))
     assert.match(msg.content, /https:\/\/ring\.berrynion\.online\/claim/)
+    assert.match(msg.content, /Thank you for purchasing Ring Reader/)
+    assert.match(msg.content, /Your 12-digit activation code: /)
+    assert.match(msg.content, /Afdian order number: /)
 
     // 伪造 remark 里的设备码不能领取，错误订单号也不能领取。
     assert.equal((await claim(srv.base, ORDER_NO, '9999999999')).status, 404)
@@ -358,18 +361,17 @@ test('polling fallback binds a paid order and sends the private message without 
       remark: '5555555555',
       custom_order_id: 'r-reader-5555555555-deadbeef'
     }))
-    const got = await waitFor(async () => {
-      const res = await claim(srv.base, ORDER_NO_2, '5555555555')
-      return res.status === 200 ? res : null
-    }, 8000)
-    assert.match(got.body.activationCode, /^\d{12}$/)
-    verifyWatchCheck(got.body.activationCode, '5555555555')
-    await waitFor(() => mock.messages.length === 1, 5000)
-    assert.equal(mock.messages[0].recipient, BUYER_ID)
-    assert.ok(mock.messages[0].content.includes(got.body.activationCode))
+    // 不调用 claim，等后台轮询自己绑定并发送私信
+    await waitFor(() => mock.messages.length === 1, 8000)
     assert.ok(mock.requests.some(r => {
       try { return r.path === '/api/open/query-order' && JSON.parse(r.body.params).page === 1 } catch (e) { return false }
     }), 'polling must query page 1')
+    const got = await claim(srv.base, ORDER_NO_2, '5555555555')
+    assert.equal(got.status, 200)
+    assert.match(got.body.activationCode, /^\d{12}$/)
+    verifyWatchCheck(got.body.activationCode, '5555555555')
+    assert.equal(mock.messages[0].recipient, BUYER_ID)
+    assert.ok(mock.messages[0].content.includes(got.body.activationCode))
   } catch (e) {
     if (srv) console.error('server logs:\n' + srv.logs())
     throw e
@@ -491,6 +493,67 @@ test('permanent send failure is parked and can be resent manually after fixing t
     const claimed = await claim(srv.base, ORDER_NO_3, '3333333333')
     assert.equal(claimed.status, 200)
     assert.ok(mock.messages[0].content.includes(claimed.body.activationCode))
+  } catch (e) {
+    if (srv) console.error('server logs:\n' + srv.logs())
+    throw e
+  } finally {
+    if (srv) await srv.stop()
+    await mock.close()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('manual claim by Afdian order number re-verifies and binds when polling has not run', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ring-afdian-manual-'))
+  const mock = await startMockAfdian()
+  let srv = null
+  try {
+    srv = await startRingServer({
+      RING_DATA_DIR: tmp,
+      AFDIAN_USER_ID: USER_ID,
+      AFDIAN_API_TOKEN: TOKEN,
+      AFDIAN_API_BASE: mock.baseUrl,
+      AFDIAN_POLL_INTERVAL_MS: '600000'
+    })
+    // 等首次启动轮询跑完，此时还没有新订单
+    await new Promise(r => setTimeout(r, 600))
+    mock.addOrder(makeOrder({
+      out_trade_no: ORDER_NO_2,
+      remark: '5555555555',
+      custom_order_id: 'r-reader-5555555555-deadbeef'
+    }))
+
+    // 设备码不匹配：不能领取，也不能发私信
+    assert.equal((await claim(srv.base, ORDER_NO_2, '5555555556')).status, 404)
+    await new Promise(r => setTimeout(r, 150))
+    assert.equal(mock.messages.length, 0)
+
+    // 正确的订单号 + 设备码：回查爱发电并现场绑定
+    const res = await claim(srv.base, ORDER_NO_2, '5555555555')
+    assert.equal(res.status, 200)
+    assert.equal(res.body.ok, true)
+    assert.match(res.body.activationCode, /^\d{12}$/)
+    verifyWatchCheck(res.body.activationCode, '5555555555')
+    await waitFor(() => mock.messages.length === 1, 5000)
+    assert.equal(mock.messages[0].recipient, BUYER_ID)
+    assert.ok(mock.messages[0].content.includes(res.body.activationCode))
+    assert.match(mock.messages[0].content, /Thank you for purchasing Ring Reader/)
+
+    // 重复领取同一订单：同一个激活码，不重复发私信
+    const again = await claim(srv.base, ORDER_NO_2, '5555555555')
+    assert.equal(again.status, 200)
+    assert.equal(again.body.activationCode, res.body.activationCode)
+    await new Promise(r => setTimeout(r, 200))
+    assert.equal(mock.messages.length, 1)
+
+    // 未付款订单不能手动领取
+    mock.addOrder(makeOrder({
+      out_trade_no: ORDER_NO_3,
+      status: 1,
+      remark: '3333333333',
+      custom_order_id: 'r-reader-3333333333-deadbeef'
+    }))
+    assert.equal((await claim(srv.base, ORDER_NO_3, '3333333333')).status, 404)
   } catch (e) {
     if (srv) console.error('server logs:\n' + srv.logs())
     throw e
