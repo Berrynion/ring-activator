@@ -17,21 +17,8 @@ const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '16kb' }))
 
-// 安全响应头。
-// 兑换页是单文件（CSS/JS 内联）：CSP 只放行该文件内联脚本的 SHA-256 哈希，
-// 不放行 'unsafe-inline'，其他任意内联脚本仍会被浏览器拦截。
-function inlineScriptHash(file) {
-  try {
-    const html = fs.readFileSync(path.join(__dirname, 'public', file), 'utf8')
-    const m = html.match(/<script>([\s\S]*?)<\/script>/i)
-    if (!m || !m[1]) return ''
-    return crypto.createHash('sha256').update(m[1]).digest('base64')
-  } catch (e) { return '' }
-}
-const REDEEM_INLINE_HASH = inlineScriptHash('redeem.html')
-const CSP_HEADER = "default-src 'self'; script-src 'self'" +
-  (REDEEM_INLINE_HASH ? " 'sha256-" + REDEEM_INLINE_HASH + "'" : '') +
-  "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+// 安全响应头。领取页使用外部脚本 /claim.js，CSP 不需要放行内联脚本。
+const CSP_HEADER = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -45,9 +32,10 @@ app.use((req, res, next) => {
 })
 app.use(express.static(path.join(__dirname, 'public')))
 
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'redeem.html')))
+// 首页直接就是领取页；旧兑换页（14 位兑换码）已下线。旧的 /claim 地址跳转到首页。
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'claim.html')))
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')))
-app.get('/claim', (req, res) => res.sendFile(path.join(__dirname, 'public', 'claim.html')))
+app.get('/claim', (req, res) => res.redirect(302, '/'))
 
 const PURCHASE_SECRET = process.env.PURCHASE_SECRET || ''
 const ADMIN_KEY_HASH = process.env.ADMIN_KEY_HASH || ''   // 格式：salt:scrypt_hash，不保存明文

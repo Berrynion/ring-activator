@@ -147,7 +147,8 @@ GET /api/afdian/claim?outTradeNo=<爱发电订单号>&deviceCode=<10位设备码
 - 订单号与设备码必须匹配。已绑定直接返回；未绑定或之前被拒绝时，会先回查爱发电 `query-order` 并完整验单，通过后现场绑定、触发私信并返回激活码，作为自动发码失败时的手动兜底。
 - 手动领取失败（未付款、设备码不匹配、方案不符等）统一 404；每 IP 60 次/分钟、每设备码 20 次/分钟。
 - 限流：每 IP 60 次/分钟；每设备码 20 次/分钟。
-- 领取页：`GET /claim`（[public/claim.html](public/claim.html) + 外部脚本 [public/claim.js](public/claim.js)，符合现有 CSP）。
+- 领取页：`GET /` 首页直接是领取页（[public/claim.html](public/claim.html) + 外部脚本 [public/claim.js](public/claim.js)）；旧 `/claim` 302 跳转到 `/`。旧 14 位兑换码页面已下线。
+- 一个 `out_trade_no` 只绑定一个设备码、只生成一个 12 位激活码；重复领取同一订单只返回同一个码，不会换设备或生成新码。
 - 即使私信发送失败，只要已绑定，买家仍可在领取页拿到激活码。
 
 ### 3.6 管理接口（沿用现有管理员登录）
@@ -203,7 +204,7 @@ npm start
 2. 域名恢复后，在爱发电开发者后台把 Webhook 地址设为 `https://ring.berrynion.online/api/afdian/webhook`；若暂不配 Webhook，轮询仍会自动验单并发私信。
 3. 用一笔真实小额订单验收：付款 → 账本 `bound` → 爱发电私信收到 12 位激活码 → `/claim` 返回同一激活码 → 手表离线验证通过。
 4. 手表端后续接入：显示 `qrPngUrl`/`qrSvgUrl`（或返回的 `orderUrl`）；付款后买家默认在爱发电私信里收到激活码，`/claim` 作为兜底。
-5. 爱发电商品详情目前仍写“前往 ring.berrynion.online 绑定”，建议改成“付款后激活码会私信发送，也可到 /claim 领取”。
+5. 爱发电商品详情目前仍写“前往 ring.berrynion.online 绑定”，建议改成“付款后激活码会私信发送；没收到可到首页手动领取”。
 6. `notes`、`dictionary` 尚未配置爱发电商品；如共用同一商品需另行设计产品判定。
 
 参考实现与接口来源：
